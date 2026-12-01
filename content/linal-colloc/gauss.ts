@@ -37,7 +37,7 @@ export const gauss: Topic = {
 - $D_i(\lambda)$ — умножением $\mathbf r_i\mapsto\lambda\mathbf r_i$, $\lambda\ne0$.`,
       },
       notes: md`Например, в $\operatorname{Mat}_3$: $S_{12}(\lambda)=\begin{pmatrix}1&\lambda&0\\0&1&0\\0&0&1\end{pmatrix}$, $P_{13}=\begin{pmatrix}0&0&1\\0&1&0\\1&0&0\end{pmatrix}$, $D_2(\lambda)=\operatorname{diag}(1,\lambda,1)$.`,
-      pitfalls: [md`В $S_{ij}(\lambda)$ число $\lambda$ стоит в строке $i$ и столбце $j$ — там, какую строку меняем и какую прибавляем.`],
+      pitfalls: [md`В $S_{ij}(\lambda)$ число $\lambda$ стоит в строке $i$ и столбце $j$: $i$ — номер строки, которую меняем, $j$ — номер строки, которую прибавляем.`],
     },
     {
       id: 'row-echelon',

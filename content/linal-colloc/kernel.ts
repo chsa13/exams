@@ -30,7 +30,7 @@ export const kernel: Topic = {
         level: 'basic',
         text: md`**Прямое произведение** пространств $\mathbb V$ и $\mathbb W$ над $\mathbb F$ — множество пар $\mathbb V\times\mathbb W=\{(\mathbf v,\mathbf w)\mid\mathbf v\in\mathbb V,\ \mathbf w\in\mathbb W\}$ с покомпонентными операциями: $(\mathbf v_1,\mathbf w_1)+(\mathbf v_2,\mathbf w_2)=(\mathbf v_1+\mathbf v_2,\mathbf w_1+\mathbf w_2)$, $\lambda(\mathbf v,\mathbf w)=(\lambda\mathbf v,\lambda\mathbf w)$.`,
       },
-      pitfalls: ['Элемент 𝕌 × 𝕃 — пара векторов, а не их сумма; не путай с 𝕌 + 𝕃.'],
+      pitfalls: ['Элемент 𝕍 × 𝕎 — пара векторов, а не их сумма; не путай с суммой подпространств 𝕌 + 𝕃.'],
     },
     {
       id: 'sum-intersection',

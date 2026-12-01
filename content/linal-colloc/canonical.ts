@@ -60,7 +60,7 @@ $Q$ — столбцы $\mathbf v_1,\dots,\mathbf v_r,\mathbf u_{r+1},\dots,\mat
           { title: md`Ранги`, body: md`По оценке ранга композиции $r=\operatorname{rk}A=\operatorname{rk}(BC)\le\operatorname{rk}C\le r$ ($C$ имеет $r$ строк, оболочка её столбцов лежит в $\mathbb F^r$). Значит, $\operatorname{rk}C=r$. Обратное утверждение — та же оценка: $\operatorname{rk}(BC)\le\operatorname{rk}B\le r$.` },
         ],
       },
-      uses: ['canonical-form', 'rank-invertible'],
+      uses: ['rank-composition'],
       notes: md`**Через канонический вид.** $A=P^{-1}\begin{pmatrix}I_r&0\\0&0\end{pmatrix}Q^{-1}$ и $\begin{pmatrix}I_r&0\\0&0\end{pmatrix}=\begin{pmatrix}I_r\\0\end{pmatrix}\begin{pmatrix}I_r&0\end{pmatrix}$, поэтому $B=P^{-1}\begin{pmatrix}I_r\\0\end{pmatrix}$ (первые $r$ столбцов $P^{-1}$), $C=\begin{pmatrix}I_r&0\end{pmatrix}Q^{-1}$ (первые $r$ строк $Q^{-1}$).
 
 **Пример.** $A=\begin{pmatrix}1&2&3\\2&4&6\end{pmatrix}$, $\operatorname{rk}A=1$: $A=\begin{pmatrix}1\\2\end{pmatrix}\begin{pmatrix}1&2&3\end{pmatrix}$. Матрица ранга $1$ — это всегда «столбец на строку».

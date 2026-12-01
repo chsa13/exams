@@ -174,7 +174,7 @@ $$(I_n-N)^{-1}=I_n+N+N^2+\dots+N^{k-1}.$$
           { title: md`Меняем порядок суммирования`, body: md`Конечные суммы можно переставлять, а $b_{ji}a_{ij}=a_{ij}b_{ji}$. Суммы совпадают.` },
         ],
       },
-      notes: md`Следствие: $\operatorname{tr}(C^{-1}AC)=\operatorname{tr}(ACC^{-1})=\operatorname{tr}A$ — у подобных матриц одинаковый след. И $AB-BA=I_n$ невозможно: след слева $0$, справа $n$.`,
+      notes: md`Следствие: $\operatorname{tr}(C^{-1}AC)=\operatorname{tr}(ACC^{-1})=\operatorname{tr}A$ — у подобных матриц одинаковый след. И над $\mathbb R$ или $\mathbb C$ равенство $AB-BA=I_n$ невозможно: след слева $0$, справа $n\ne0$ (над полем, где $n=0$, например $\mathbb F_2$ при $n=2$, этот довод не работает).`,
       pitfalls: [
         md`Для трёх множителей можно только циклически: $\operatorname{tr}(ABC)=\operatorname{tr}(BCA)$, но $\operatorname{tr}(ABC)\ne\operatorname{tr}(BAC)$ в общем случае.`,
         md`Само $AB$ не равно $BA$ — равны только их следы.`,

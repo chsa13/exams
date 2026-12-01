@@ -319,7 +319,7 @@ export const spaces: Topic = {
           { title: md`Равенство размерностей`, body: md`Если $\dim\mathbb U=n$, базис $\mathbb U$ — это $n$ независимых векторов в $\mathbb V$, а значит, базис $\mathbb V$ (п. 1 утверждения 37). Тогда $\mathbb V=\operatorname{span}(\text{базиса})=\mathbb U$.` },
         ],
       },
-      uses: ['main-lemma', 'extend-to-basis'],
+      uses: ['main-lemma', 'basis-criteria'],
       notes: md`Следствие: если $\mathbb U\subseteq\mathbb W$ и $\dim\mathbb U=\dim\mathbb W$, то $\mathbb U=\mathbb W$ — одного включения достаточно.
 
 Подпространства $\mathbb R^3$: $\{\mathbf 0\}$, прямые и плоскости через ноль, само $\mathbb R^3$.`,
