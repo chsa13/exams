@@ -241,6 +241,11 @@ button.primary:hover,
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
+button.primary kbd {
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+}
 button.danger {
   color: var(--weak);
 }
@@ -1287,6 +1292,7 @@ details.panel[open] > summary {
 }
 .settings-qr {
   margin-top: 12px;
+  overflow-x: auto;
 }
 .settings-confirm {
   margin-top: 12px;
@@ -1646,6 +1652,15 @@ details[open] > summary {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.proof-topic {
+  scroll-margin-top: calc(var(--top-h) + 16px);
+}
+.proof-topic > h3 {
+  transition: color 400ms var(--ease);
+}
+.proof-topic.flash > h3 {
+  color: var(--accent-ink);
+}
 .trainer .block {
   margin: 16px 0;
 }
@@ -1872,7 +1887,6 @@ details[open] > summary {
 }
 .qr {
   display: block;
-  max-width: 100%;
   margin-top: 16px;
   border-radius: var(--radius-sm);
 }
@@ -1938,6 +1952,18 @@ details[open] > summary {
 }
 .menu-pop > button:active {
   transform: none;
+}
+.menu-confirm {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.menu-confirm p {
+  margin: 0;
+  color: var(--text);
+}
+.menu-confirm .row {
+  margin: 8px 0 0;
 }
 .menu-note {
   margin: 8px 0 0;
@@ -2073,6 +2099,9 @@ details[open] > summary {
   font-size: 17px;
   font-weight: 400;
 }
+.option kbd {
+  flex: none;
+}
 .opt-ok {
   background: var(--ok-bg);
   border-color: var(--known);
@@ -2100,6 +2129,7 @@ details[open] > summary {
   border-radius: var(--radius);
   padding: 20px;
   margin: 12px 0;
+  scroll-margin-top: calc(var(--top-h) + 16px);
   /* Задач бывает больше сотни: карточки за пределами экрана браузер не считает и не рисует. */
   content-visibility: auto;
   contain-intrinsic-size: auto 240px;
@@ -2909,7 +2939,11 @@ p.timer-over {
     top: 8px;
   }
   .unit,
-  .card {
+  .card,
+  .task,
+  .tq,
+  .mock-history,
+  .proof-topic {
     scroll-margin-top: 12px;
   }
 }

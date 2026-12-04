@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { countActivity } from '../analytics';
 import { useCat } from '../exam';
 import { useStore, type Status } from '../store/progress';
@@ -27,17 +27,26 @@ export function Grade({
     for (const k of alsoKeys) store.mark(k, s);
     onDone?.();
   };
+  const goRef = useRef(go);
+  goRef.current = go;
   useEffect(() => {
     if (!hotkeys) return;
     const h = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === '1') go('weak');
-      if (e.key === '2') go('shaky');
-      if (e.key === '3') go('known');
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable)
+      )
+        return;
+      if (e.key === '1') goRef.current('weak');
+      if (e.key === '2') goRef.current('shaky');
+      if (e.key === '3') goRef.current('known');
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  });
+  }, [hotkeys]);
   return (
     <div className="grade">
       <button className={`g g-weak ${current === 'weak' ? 'cur' : ''}`} onClick={() => go('weak')}>

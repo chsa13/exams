@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { orderByPriority } from '../engine/catalog';
 import { shuffle } from '../engine/ticket';
 import { useCat, usePath } from '../exam';
@@ -17,8 +17,21 @@ export function ProofsPage() {
   const path = usePath();
   const store = useStore();
   const st = useProgress();
+  const [sp] = useSearchParams();
+  const focus = sp.get('topic');
   const proofs = cat.visibleFacets(st.mode).filter((f) => f.kind === 'proof');
-  const nextUp = orderByPriority(proofs, (f) => f.key, store.get())[0];
+  const nextUp = useMemo(() => orderByPriority(proofs, (f) => f.key, store.get())[0], [cat, st.mode]);
+
+  useEffect(() => {
+    if (!focus) return;
+    const el = document.getElementById(`topic-${focus}`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'start' });
+    el.classList.add('flash');
+    const t = setTimeout(() => el.classList.remove('flash'), 1600);
+    return () => clearTimeout(t);
+  }, [focus]);
+
   return (
     <div className="page page-narrow">
       <h1>Доказательства</h1>
@@ -37,7 +50,7 @@ export function ProofsPage() {
         const ps = proofs.filter((p) => p.topic.id === t.id);
         if (!ps.length) return null;
         return (
-          <section key={t.id}>
+          <section key={t.id} id={`topic-${t.id}`} className="proof-topic">
             <h3>{t.title}</h3>
             <ul className="plist">
               {ps.map((p) => (
@@ -77,7 +90,7 @@ export function ProofPage() {
 
   const all = cat.visibleFacets(st.mode).filter((f) => f.kind === 'proof');
   const i = all.findIndex((f) => f.unit.id === unit.id);
-  const nextProof = all[(i + 1) % all.length];
+  const nextProof = all.length > 0 ? all[(i + 1) % all.length] : undefined;
 
   return (
     <div className="page page-narrow">
@@ -111,7 +124,7 @@ export function ProofPage() {
             Сейчас: <StatusDot status={st.items[key]?.status ?? 'new'} />
           </span>
         </div>
-        <Grade itemKey={key} current={st.items[key]?.status} alsoKeys={cat.facetByKey.has(`${unit.id}:statement`) ? [`${unit.id}:statement`] : []} />
+        <Grade itemKey={key} current={st.items[key]?.status} />
       </div>
       {nextProof && nextProof.unit.id !== unit.id && (
         <p>
@@ -191,18 +204,29 @@ function OrderMode({ unitId }: { unitId: string }) {
   const cat = useCat();
   const { unit } = cat.unitById.get(unitId)!;
   const steps = useMemo(() => cat.proofPlan(unit), [cat, unit]);
-  const order = useMemo(() => shuffle(steps.map((_, i) => i)), [steps]);
+  const [round, setRound] = useState(0);
+  const order = useMemo(() => shuffle(steps.map((_, i) => i)), [steps, round]);
   const [placed, setPlaced] = useState<number[]>([]);
   const [wrong, setWrong] = useState<number | null>(null);
   const [mistakes, setMistakes] = useState(0);
+  const wrongTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    return () => clearTimeout(wrongTimer.current);
+  }, []);
 
   const click = (i: number) => {
     if (i === placed.length) {
+      clearTimeout(wrongTimer.current);
       setPlaced([...placed, i]);
       setWrong(null);
     } else {
-      setWrong(i);
-      setMistakes(mistakes + 1);
+      clearTimeout(wrongTimer.current);
+      setWrong(null);
+      requestAnimationFrame(() => {
+        setWrong(i);
+        wrongTimer.current = setTimeout(() => setWrong(null), 500);
+      });
+      setMistakes((m) => m + 1);
     }
   };
   const done = placed.length === steps.length;
@@ -236,8 +260,11 @@ function OrderMode({ unitId }: { unitId: string }) {
           Готово! Ошибок: {mistakes}.{' '}
           <button
             onClick={() => {
+              clearTimeout(wrongTimer.current);
               setPlaced([]);
+              setWrong(null);
               setMistakes(0);
+              setRound((r) => r + 1);
             }}
           >
             Ещё раз

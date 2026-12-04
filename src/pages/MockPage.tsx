@@ -94,6 +94,7 @@ export function MockPage() {
   const [started, setStarted] = useState(restored?.s.started ?? 0);
   const [answerStarted, setAnswerStarted] = useState(restored?.s.answerStarted ?? 0);
   const [scores, setScores] = useState<Record<string, number>>(restored?.s.scores ?? {});
+  const [confirmAbort, setConfirmAbort] = useState(false);
   const now = useNow(stage === 'prep' || (stage === 'answer' && ANSWER_MIN !== null), stage);
   // `?attempt=<дата>` — разбор прошлого пробного варианта из истории.
   const [sp] = useSearchParams();
@@ -103,6 +104,7 @@ export function MockPage() {
   // Кнопка «История попыток» на результате ведёт к вступлению и сразу к таблице попыток.
   const toHistory = useRef(false);
   useEffect(() => {
+    setConfirmAbort(false);
     const history = toHistory.current && stage === 'intro' ? document.getElementById('mock-history') : null;
     toHistory.current = false;
     if (history) history.scrollIntoView({ block: 'start' });
@@ -151,8 +153,11 @@ export function MockPage() {
     store.addMock({ date: Date.now(), mode, ...t, qs: pack(qs), scores });
     trackEvent('mock-finish', { exam: exam.id, percent: t.redMax ? Math.round((t.red / t.redMax) * 100) : 0 });
     // Переносим результат в прогресс: ≥90% — знаю, ≥40% — частично, иначе не знаю.
+    // Если допуск по теории не сдан, доказательства не засчитываются и не портят прогресс.
+    const locked = gateFailed(qs, scores, rules);
     const verdict = (got: number, max: number) => (got >= 0.9 * max ? 'known' : got >= 0.4 * max ? 'shaky' : 'weak');
     for (const q of qs) {
+      if (locked && q.section === 'Доказательства') continue;
       const got = (i: number) => scores[`${q.n}:${i}`] ?? 0;
       if (q.task) store.mark(taskKey(q.task), verdict(got(0), q.parts[0].max));
       else if (q.facet) {
@@ -167,7 +172,7 @@ export function MockPage() {
     setStage('result');
   };
 
-  if (attempt) return <AttemptPage m={attempt} rules={rules} />;
+  if (attempt) return <AttemptPage key={attempt.date} m={attempt} rules={rules} />;
 
   if (stage === 'intro' && spec.kind === 'test') {
     const slotPoints = spec.slots.every((s) => s.points !== undefined);
@@ -275,7 +280,19 @@ export function MockPage() {
           <button className="primary" onClick={toAnswer}>
             {isTest ? 'Сдать и проверить →' : 'Перейти к ответу →'}
           </button>
-          <button onClick={() => confirm('Прервать? Результат не сохранится.') && setStage('intro')}>Прервать</button>
+          {confirmAbort ? (
+            <div className="settings-confirm">
+              <p className="small">Прервать? Результат не сохранится.</p>
+              <div className="row">
+                <button className="danger-solid" onClick={() => setStage('intro')}>
+                  Прервать
+                </button>
+                <button onClick={() => setConfirmAbort(false)}>Отмена</button>
+              </div>
+            </div>
+          ) : (
+            <button onClick={() => setConfirmAbort(true)}>Прервать</button>
+          )}
         </aside>
         <div className="side-main">
           <div className={`timer mock-bar ${left <= 0 ? 'timer-over' : left < 5 * 60_000 ? 'timer-warn' : ''}`}>
@@ -286,8 +303,19 @@ export function MockPage() {
             <button className="primary" onClick={toAnswer}>
               {isTest ? 'Сдать и проверить →' : 'Перейти к ответу →'}
             </button>
-            <button onClick={() => confirm('Прервать? Результат не сохранится.') && setStage('intro')}>Прервать</button>
+            {!confirmAbort && <button onClick={() => setConfirmAbort(true)}>Прервать</button>}
           </div>
+          {confirmAbort && (
+            <div className="settings-confirm mock-bar">
+              <p className="small">Прервать? Результат не сохранится.</p>
+              <div className="row">
+                <button className="danger-solid" onClick={() => setStage('intro')}>
+                  Прервать
+                </button>
+                <button onClick={() => setConfirmAbort(false)}>Отмена</button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -396,12 +424,12 @@ export function MockPage() {
             К банку задач
           </Link>
         ) : (
-          <Link className="btn" to={path('/cards?status=weak,shaky&kind=definition,statement,proof')}>
+          <Link className="btn" to={path('/cards?status=weak,shaky')}>
             Повторить слабое
           </Link>
         )}
       </div>
-      <MockReview qs={qs} scores={scores} rules={rules} />
+      <MockReview key={started} qs={qs} scores={scores} rules={rules} />
     </div>
   );
 }
@@ -666,7 +694,7 @@ function AnswerQuestion({
         {q.facet && <span className="tag">{q.label ?? KIND_LABEL[q.facet.kind]}</span>}
         {q.task && cat.exam.mock.kind === 'test' && <span className="tag">{TASK_TYPE_LABEL[q.task.type]}</span>}
       </div>
-      <div className="tq-body">{q.task ? <Md text={q.task.prompt} /> : <b>{q.facet!.unit.title}</b>}</div>
+      <div className="tq-body">{q.task ? <Md text={q.task.prompt} /> : <b>{questionTitle(cat, q)}</b>}</div>
       <RevealButton open={open} setOpen={setOpen} task={!!q.task} />
       {open && (
         <div className="answer">{q.task ? <Md text={q.task.answer} /> : <FacetBody unit={q.facet!.unit} kind={q.facet!.kind} />}</div>

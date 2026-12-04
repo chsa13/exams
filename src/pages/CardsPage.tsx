@@ -56,10 +56,12 @@ export function CardsPage() {
     .filter((t) => topicParam.includes(t.id))
     .map((t) => t.id);
   const topic = topics.join(",");
-  const kindParam = sp.get("kind");
-  const kinds: Kind[] = kindParam
-    ? (kindParam.split(",") as Kind[])
-    : ["definition", "statement", "proof"];
+  const kindItems = (["definition", "statement", "proof"] as Kind[]).filter(
+    (k) => cat.facets.some((f) => f.kind === k),
+  );
+  const kindParam = sp.get("kind")?.split(",") ?? [];
+  const pickedKinds = kindItems.filter((k) => kindParam.includes(k));
+  const kinds: Kind[] = pickedKinds.length ? pickedKinds : kindItems;
   // `last=1` — старая ссылка на слабые карточки: «не знаю» и «частично».
   const statusParam = sp.get("status")?.split(",") ?? [];
   const picked = STATUSES.filter((x) => statusParam.includes(x));
@@ -180,7 +182,7 @@ export function CardsPage() {
   const session = state.session;
   const setSession = (next: CardSession | ((s: CardSession) => CardSession)) =>
     setState((prev) => ({
-      scope: sessionScope,
+      ...prev,
       session: typeof next === "function" ? next(prev.session) : next,
     }));
 
@@ -222,6 +224,9 @@ export function CardsPage() {
 
   // Фокус поставлен клавишей Tab, а не остался от клика мышью: только тогда элемент в фокусе отвечает на пробел сам.
   const viaTab = useRef(false);
+  const canRevealRef = useRef(false);
+  canRevealRef.current =
+    !!card && (isCombined(cat, card) ? step === 0 || step === 2 : step === 0);
   useEffect(() => {
     const onPointer = () => {
       viaTab.current = false;
@@ -231,6 +236,9 @@ export function CardsPage() {
       if (
         e.key === "Escape" &&
         !e.defaultPrevented &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
         !(e.target instanceof HTMLSelectElement)
       ) {
         prev();
@@ -239,12 +247,19 @@ export function CardsPage() {
     };
     // Ловим раньше всех и дальше не пускаем: иначе пробел успевают обработать другие (например, расширения браузера).
     const onReveal = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!canRevealRef.current) return;
       if (e.target instanceof HTMLSelectElement) return;
       const space = e.key === " " || e.code === "Space";
       if (space || e.key === "Enter") {
+        if (
+          e.target instanceof HTMLElement &&
+          e.target.closest(".menu-pop, .picker-pop, .nav-open")
+        )
+          return;
         const el =
           e.target instanceof HTMLElement
-            ? e.target.closest<HTMLElement>("a, button, input")
+            ? e.target.closest<HTMLElement>("a, button, input, summary")
             : null;
         // Кнопка и галочка срабатывают сами, ссылка — только по Enter: пробел на ней листал бы страницу.
         if (el && viaTab.current && (!space || el.tagName !== "A")) return;
@@ -265,9 +280,6 @@ export function CardsPage() {
     };
   }, []);
 
-  const kindItems = (["definition", "statement", "proof"] as Kind[]).filter(
-    (k) => cat.facets.some((f) => f.kind === k),
-  );
   // Свёрнутые фильтры на узком экране: какие темы, сколько карточек и, если статус выбран не весь, — какой.
   const filterSummary = [
     topicsLabel(visibleTopics, topics),
@@ -288,7 +300,11 @@ export function CardsPage() {
           <MultiSeg
             items={kindItems}
             value={kinds}
-            onChange={(list) => update({ kind: list.join(",") })}
+            onChange={(list) =>
+              update({
+                kind: list.length === kindItems.length ? null : list.join(","),
+              })
+            }
             label="Что спрашивать"
           >
             {(k) => KIND_LABEL[k]}
@@ -370,19 +386,12 @@ export function CardsPage() {
                     >
                       Перемешать оставшиеся
                     </button>
-                    <button
-                      onClick={() => {
+                    <RestartItem
+                      onRestart={() => {
+                        restart();
                         close();
-                        if (
-                          confirm(
-                            "Начать заново? Порядок карточек пересоберётся: сначала слабые.",
-                          )
-                        )
-                          restart();
                       }}
-                    >
-                      Начать заново
-                    </button>
+                    />
                     <div className="menu-note">
                       Порядок: сначала «не знаю», затем новые, «частично»,
                       «знаю».
@@ -472,6 +481,22 @@ export function CardsPage() {
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function RestartItem({ onRestart }: { onRestart: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button onClick={() => setAsking(true)}>Начать заново</button>;
+  return (
+    <div className="menu-confirm">
+      <p className="small">Порядок карточек пересоберётся: сначала слабые.</p>
+      <div className="row">
+        <button className="primary" onClick={onRestart}>
+          Начать заново
+        </button>
+        <button onClick={() => setAsking(false)}>Отмена</button>
       </div>
     </div>
   );

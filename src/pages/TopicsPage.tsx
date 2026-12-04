@@ -67,18 +67,18 @@ export function TopicPage() {
   const st = useProgress();
   const cat = useCat();
   const p = usePath();
-  const topics = cat.topics;
+  const topics = cat.visibleTopics(st.mode);
   const topic = cat.topicById.get(id ?? '');
   const focus = sp.get('u');
 
   useEffect(() => {
     if (!focus) return;
     const el = document.getElementById(`u-${focus}`);
-    if (el) {
-      el.scrollIntoView({ block: 'start' });
-      el.classList.add('flash');
-      setTimeout(() => el.classList.remove('flash'), 1600);
-    }
+    if (!el) return;
+    el.scrollIntoView({ block: 'start' });
+    el.classList.add('flash');
+    const t = setTimeout(() => el.classList.remove('flash'), 1600);
+    return () => clearTimeout(t);
   }, [focus, id]);
 
   if (!topic) return <div className="page">Тема не найдена. <Link to={p('/topics')}>К списку тем</Link></div>;
@@ -123,10 +123,10 @@ export function TopicPage() {
         <div className="pager">
           {idx > 0 && <Link to={p(`/topic/${topics[idx - 1].id}`)}>← {topics[idx - 1].title}</Link>}
           <span />
-          {idx < topics.length - 1 && <Link to={p(`/topic/${topics[idx + 1].id}`)}>{topics[idx + 1].title} →</Link>}
+          {idx >= 0 && idx < topics.length - 1 && <Link to={p(`/topic/${topics[idx + 1].id}`)}>{topics[idx + 1].title} →</Link>}
         </div>
       </div>
-      <UnitsOutline units={units} />
+      {units.length > 0 && <UnitsOutline units={units} />}
     </div>
   );
 }

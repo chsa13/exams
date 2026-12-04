@@ -137,7 +137,7 @@ export function HomePage() {
                       key={k}
                       id={`${t.id}:${k}`}
                       keys={fs.filter((f) => f.topic.id === t.id && f.kind === k).map((f) => f.key)}
-                      to={k === 'proof' ? p('/proofs') : p(`/cards?topic=${t.id}&kind=${k}`)}
+                      to={k === 'proof' ? p(`/proofs?topic=${t.id}`) : p(`/cards?topic=${t.id}&kind=${k}`)}
                     />
                   ))}
                   {exam.features.includes('tasks') && <Cell id={`${t.id}:tasks`} keys={topicTasks.map(taskKey)} to={p(`/tasks?topic=${t.id}`)} />}
@@ -150,7 +150,7 @@ export function HomePage() {
         <div className="ready-list">
           {cat.visibleTopics(st.mode).map((t) => {
             const groups: ReadyGroup[] = kinds
-              .map(([k, l]): ReadyGroup => ({ label: l, keys: fs.filter((f) => f.topic.id === t.id && f.kind === k).map((f) => f.key), to: k === 'proof' ? p('/proofs') : p(`/cards?topic=${t.id}&kind=${k}`) }))
+              .map(([k, l]): ReadyGroup => ({ label: l, keys: fs.filter((f) => f.topic.id === t.id && f.kind === k).map((f) => f.key), to: k === 'proof' ? p(`/proofs?topic=${t.id}`) : p(`/cards?topic=${t.id}&kind=${k}`) }))
               .concat(exam.features.includes('tasks') ? [{ label: 'Задачи', keys: cat.visibleTasks(st.mode).filter((x) => x.topic === t.id).map(taskKey), to: p(`/tasks?topic=${t.id}`) }] : [])
               .filter((g) => g.keys.length);
             return <ReadyRow key={t.id} title={t.title} to={p(`/topic/${t.id}`)} groups={groups} />;
@@ -296,6 +296,9 @@ function Cell({ id, keys, to }: { id: string; keys: string[]; to: string }) {
       className={`cell ${r.known === r.total ? 'cell-full' : score(r) === 0 ? 'cell-zero' : ''}`}
       style={{ ['--p' as string]: score(r) }}
       aria-label={`знаю ${r.known} из ${r.total}, частично ${r.shaky}, не знаю ${r.weak}, новых ${r.fresh}`}
+      onPointerEnter={(e) => {
+        pointer.current = e.pointerType;
+      }}
       onPointerDown={(e) => {
         pointer.current = e.pointerType;
       }}
@@ -383,11 +386,16 @@ function CellTip({ tip, onEnter, onLeave, onClose }: { tip: Tip; onEnter: () => 
       const t = e.target as Element;
       if (!ref.current?.contains(t) && !t.closest?.('.cell')) close.current();
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close.current();
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
     document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
     };
   }, []);
   const { at } = tip;
@@ -399,7 +407,8 @@ function CellTip({ tip, onEnter, onLeave, onClose }: { tip: Tip; onEnter: () => 
     const above = at.top - GAP * 2;
     if (h <= below) setPos({ top: at.bottom + GAP });
     else if (h <= above) setPos({ bottom: vh - at.top + GAP });
-    else setPos({ top: at.bottom + GAP, maxHeight: Math.max(below, 160) });
+    else if (above > below) setPos({ bottom: vh - at.top + GAP, maxHeight: Math.max(above, 120) });
+    else setPos({ top: at.bottom + GAP, maxHeight: Math.max(below, 120) });
   }, [at, tip.keys]);
   const left = tip.keys.filter((k) => (st.items[k]?.status ?? 'new') !== 'known').length;
   // По центру под ячейкой, но в пределах таблицы — подсказка у крайнего столбца не уходит к краю окна.
@@ -413,6 +422,10 @@ function CellTip({ tip, onEnter, onLeave, onClose }: { tip: Tip; onEnter: () => 
       role="tooltip"
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
+      onFocus={onEnter}
+      onBlur={(e) => {
+        if (!ref.current?.contains(e.relatedTarget as Node)) onLeave();
+      }}
     >
       <div className="cell-tip-head">{left ? `Не выучено: ${left} из ${tip.keys.length}` : 'Всё на «знаю»'}</div>
       <NotKnownList keys={tip.keys} to={tip.to} />

@@ -15,7 +15,7 @@ export function Menu({ label, children }: { label: string; children: (close: () 
       setOpen(false);
     };
     const onClick = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !e.composedPath().includes(ref.current)) setOpen(false);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('click', onClick);

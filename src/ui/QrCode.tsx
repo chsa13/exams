@@ -7,6 +7,7 @@ export function QrCode({ text }: { text: string }) {
 
   useEffect(() => {
     let alive = true;
+    setFailed(false);
     import('qrcode-generator')
       .then(({ default: qrcode }) => {
         const qr = qrcode(0, 'L');
@@ -28,7 +29,8 @@ export function QrCode({ text }: { text: string }) {
   // Чёрный на белом в обеих темах: светлый код на тёмном фоне камеры читают плохо. Поле в 4 клетки требует стандарт.
   // Клетка — целое число пикселей, не меньше четырёх: при дробном размере клетки выходят разной ширины, и код не читается.
   const cells = code.size + 8;
-  const width = cells * Math.max(4, Math.floor(420 / cells));
+  const maxW = typeof window !== 'undefined' ? Math.min(420, window.innerWidth - 72) : 420;
+  const width = cells * Math.max(4, Math.floor(maxW / cells));
   return (
     <svg className="qr" style={{ width }} viewBox={`-4 -4 ${cells} ${cells}`} role="img" aria-label="QR-код со ссылкой на прогресс" shapeRendering="crispEdges">
       <rect x="-4" y="-4" width={cells} height={cells} fill="#fff" />

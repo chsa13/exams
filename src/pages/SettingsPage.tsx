@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useCat } from '../exam';
 import { taskKey } from '../engine/catalog';
 import { parseProgress, useProgress, useStore, type State } from '../store/progress';
@@ -57,9 +57,11 @@ export function SettingsPage() {
   }, []);
 
   // Ссылку вставили в адрес на этой же странице: браузер не перезагружает её, меняется только часть после #.
+  const readLinkRef = useRef(readLink);
+  readLinkRef.current = readLink;
   useEffect(() => {
     const onHash = () => {
-      const next = readLink();
+      const next = readLinkRef.current();
       if (!next) return;
       clearShareHash();
       if (next === 'bad') say('top', 'Ссылка повреждена, прогресс не изменён.', false);
@@ -70,7 +72,7 @@ export function SettingsPage() {
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  });
+  }, []);
 
   const accept = (how: 'merge' | 'replace', { state, from }: Incoming) => {
     if (how === 'merge') store.merge(state);
@@ -102,7 +104,7 @@ export function SettingsPage() {
     a.href = URL.createObjectURL(blob);
     a.download = `${exam.id}-progress-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     say('file', `Файл сохранён: ${marks(st)}.`);
   };
 
