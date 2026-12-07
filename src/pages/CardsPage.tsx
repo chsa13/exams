@@ -72,7 +72,7 @@ export function CardsPage() {
       : STATUSES;
   const allStatuses = statuses.length === STATUSES.length;
   // Списки вопросов билета («лёгкий» / «содержательный»), если лектор разбил на них теоремы.
-  // Выбраны не все — в очереди только теоремы из выбранных списков (определения и прочее — нет).
+  // Фильтр отбирает теоремы из выбранных списков; определения (без списка) остаются и управляются в «Что спрашивать».
   const mock = cat.exam.mock;
   const proofLists =
     mock.kind === "ticket" ? (mock.layout?.proofLists ?? []) : [];
@@ -124,7 +124,7 @@ export function CardsPage() {
       (f) =>
         kinds.includes(f.kind) &&
         (!inTopics.length || inTopics.includes(f.topic.id)) &&
-        (anyList || (!!f.unit.list && inLists.includes(f.unit.list))) &&
+        (anyList || !f.unit.list || inLists.includes(f.unit.list)) &&
         !(f.kind === "statement" && withProof.has(f.unit.id)),
     );
   };
@@ -150,12 +150,12 @@ export function CardsPage() {
   const base = basePool(st);
   const statusCount = (x: Status) =>
     base.filter((f) => cardStatus(st, f) === x).length;
-  /** Сколько карточек в теме под вид и статусы — подпись в списке тем. */
   /** Сколько карточек в списке вопросов под вид, темы и статусы. */
   const listCount = (id: string) =>
     basePool(st, topics, [id]).filter(
-      (f) => allStatuses || statuses.includes(cardStatus(st, f)),
+      (f) => f.unit.list === id && (allStatuses || statuses.includes(cardStatus(st, f))),
     ).length;
+  /** Сколько карточек в теме под вид, список и статусы — подпись в списке тем. */
   const topicCount = (id: string) =>
     basePool(st, [id]).filter(
       (f) => allStatuses || statuses.includes(cardStatus(st, f)),
