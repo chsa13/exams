@@ -71,6 +71,17 @@ export function CardsPage() {
       ? WEAK
       : STATUSES;
   const allStatuses = statuses.length === STATUSES.length;
+  // Списки вопросов билета («лёгкий» / «содержательный»), если лектор разбил на них теоремы.
+  // Выбраны не все — в очереди только теоремы из выбранных списков (определения и прочее — нет).
+  const mock = cat.exam.mock;
+  const proofLists =
+    mock.kind === "ticket" ? (mock.layout?.proofLists ?? []) : [];
+  const listItems = proofLists.map((l) => l.id);
+  const listParam = sp.get("list")?.split(",") ?? [];
+  const pickedLists = listItems.filter((x) => listParam.includes(x));
+  const lists = pickedLists.length ? pickedLists : listItems;
+  const allLists = lists.length === listItems.length;
+  const listTag = (id: string) => proofLists.find((l) => l.id === id)?.tag ?? id;
   const onlyWeak =
     statuses.length === WEAK.length && WEAK.every((x) => statuses.includes(x));
 
@@ -91,14 +102,17 @@ export function CardsPage() {
     : onlyWeak
       ? "true"
       : statuses.join(",");
-  const filterKey = `${st.mode}|${topic}|${kinds.join(",")}|${statusKey}`;
+  // Список вопросов дописывается к ключу, только если выбран не весь: старые сохранённые сессии не теряются.
+  const filterKey = `${st.mode}|${topic}|${kinds.join(",")}|${statusKey}${allLists ? "" : `|list=${lists.join(",")}`}`;
   const sessionScope = `${examId}|${filterKey}`;
 
   /** Карточки под вид и темы, без фильтра по статусу. */
   const basePool = (
     s: typeof st,
     inTopics: readonly string[] = topics,
+    inLists: readonly string[] = lists,
   ): Facet[] => {
+    const anyList = inLists.length === listItems.length;
     const visible = cat.visibleFacets(s.mode);
     // Если доказательства в наборе, теорема спрашивается одной карточкой «сформулируй и докажи».
     const withProof = new Set(
@@ -110,6 +124,7 @@ export function CardsPage() {
       (f) =>
         kinds.includes(f.kind) &&
         (!inTopics.length || inTopics.includes(f.topic.id)) &&
+        (anyList || (!!f.unit.list && inLists.includes(f.unit.list))) &&
         !(f.kind === "statement" && withProof.has(f.unit.id)),
     );
   };
@@ -136,6 +151,11 @@ export function CardsPage() {
   const statusCount = (x: Status) =>
     base.filter((f) => cardStatus(st, f) === x).length;
   /** Сколько карточек в теме под вид и статусы — подпись в списке тем. */
+  /** Сколько карточек в списке вопросов под вид, темы и статусы. */
+  const listCount = (id: string) =>
+    basePool(st, topics, [id]).filter(
+      (f) => allStatuses || statuses.includes(cardStatus(st, f)),
+    ).length;
   const topicCount = (id: string) =>
     basePool(st, [id]).filter(
       (f) => allStatuses || statuses.includes(cardStatus(st, f)),
@@ -283,6 +303,7 @@ export function CardsPage() {
   // Свёрнутые фильтры на узком экране: какие темы, сколько карточек и, если статус выбран не весь, — какой.
   const filterSummary = [
     topicsLabel(visibleTopics, topics),
+    ...(allLists ? [] : [lists.map(listTag).join(", ")]),
     ...(allStatuses
       ? []
       : [
@@ -317,6 +338,28 @@ export function CardsPage() {
             counts={topicCount}
           />
         </div>
+        {listItems.length > 1 && (
+          <div className="filters">
+            <span className="side-label">Вопрос билета</span>
+            <MultiSeg
+              items={listItems}
+              value={lists}
+              onChange={(list) =>
+                update({
+                  list: list.length === listItems.length ? null : list.join(","),
+                })
+              }
+              label="Вопрос билета"
+            >
+              {(x) => (
+                <>
+                  {capitalize(listTag(x))}{" "}
+                  <span className="seg-count">{listCount(x)}</span>
+                </>
+              )}
+            </MultiSeg>
+          </div>
+        )}
         <div className="filters">
           <span className="side-label">Статус</span>
           <MultiSeg
@@ -484,6 +527,10 @@ export function CardsPage() {
       </div>
     </div>
   );
+}
+
+function capitalize(s: string) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function RestartItem({ onRestart }: { onRestart: () => void }) {
