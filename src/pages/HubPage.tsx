@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { exams } from '../../content';
+import { examSummaries, type ExamSummary } from 'virtual:exam-directory';
 import type { Exam } from '../content/schema';
-import { catalogOf, readiness, score, taskKey } from '../engine/catalog';
+import { readiness, score } from '../engine/catalog';
 import { useProgressOf } from '../store/progress';
 import { ExamIcon } from '../ui/ExamIcon';
 import { ExamStars } from '../ui/LevelSwitch';
@@ -18,7 +18,7 @@ function day(iso: string): number {
 
 type Phase = 'soon' | 'now' | 'past';
 
-export function phaseOf(exam: Exam, now = Date.now()): { phase: Phase; days: number } {
+export function phaseOf(exam: Pick<Exam, 'dates'>, now = Date.now()): { phase: Phase; days: number } {
   const today = new Date(now);
   const t = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const [start, end] = exam.dates.map(day);
@@ -28,7 +28,7 @@ export function phaseOf(exam: Exam, now = Date.now()): { phase: Phase; days: num
 }
 
 /** «через 8 дней», «завтра», «идёт сейчас», «прошло». */
-export function Countdown({ exam }: { exam: Exam }) {
+export function Countdown({ exam }: { exam: Pick<Exam, 'dates'> }) {
   const { phase, days } = phaseOf(exam);
   if (phase === 'now') return <span className="badge badge-now">идёт сейчас</span>;
   if (phase === 'past') return <span className="badge badge-past">прошло</span>;
@@ -39,7 +39,7 @@ export function Countdown({ exam }: { exam: Exam }) {
 export function HubPage() {
   // Сначала текущие и ближайшие карточками, прошедшие — отдельным списком ниже, самые свежие выше.
   const order: Record<Phase, number> = { now: 0, soon: 1, past: 2 };
-  const sorted = [...exams].sort((a, b) => {
+  const sorted = [...examSummaries].sort((a, b) => {
     const pa = phaseOf(a);
     const pb = phaseOf(b);
     if (pa.phase !== pb.phase) return order[pa.phase] - order[pb.phase];
@@ -76,7 +76,7 @@ export function HubPage() {
   );
 }
 
-function PastRow({ exam }: { exam: Exam }) {
+function PastRow({ exam }: { exam: ExamSummary }) {
   return (
     <Link to={`/${exam.id}`} className="past-row">
       <ExamIcon exam={exam} small />
@@ -91,11 +91,11 @@ function PastRow({ exam }: { exam: Exam }) {
   );
 }
 
-function ExamCard({ exam }: { exam: Exam }) {
+function ExamCard({ exam }: { exam: ExamSummary }) {
   const st = useProgressOf(exam.id);
-  const cat = catalogOf(exam);
-  const theory = readiness(cat.visibleFacets(st.mode).map((f) => f.key), st);
-  const tasks = readiness(cat.visibleTasks(st.mode).map(taskKey), st);
+  const keys = exam.progressKeys[st.mode];
+  const theory = readiness(keys.theory, st);
+  const tasks = readiness(keys.tasks, st);
   return (
     <Link to={`/${exam.id}`} className="exam-card">
       <ExamIcon exam={exam} />

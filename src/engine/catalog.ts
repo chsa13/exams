@@ -1,4 +1,3 @@
-import { exams } from '../../content';
 import type { Exam, Kind, Level, Task, Topic, Unit } from '../content/schema';
 import type { Mode, State, Status } from '../store/progress';
 
@@ -85,8 +84,6 @@ export class Catalog {
     return [...lemmaSteps, ...(unit.proof?.steps ?? [])];
   }
 }
-
-export const examById = new Map(exams.map((e) => [e.id, e]));
 
 const catalogs = new Map<string, Catalog>();
 

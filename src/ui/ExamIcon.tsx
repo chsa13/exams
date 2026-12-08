@@ -20,6 +20,6 @@ export function GlyphTile({ symbol, color, small = false }: { symbol: string; co
 }
 
 /** Значок экзамена: символ на плитке цвета курса. Экзамен с двумя уровнями — красный. */
-export function ExamIcon({ exam, small = false }: { exam: Exam; small?: boolean }) {
+export function ExamIcon({ exam, small = false }: { exam: Pick<Exam, 'icon' | 'levels' | 'star'>; small?: boolean }) {
   return <GlyphTile symbol={exam.icon} color={exam.levels ? 'red' : (exam.star ?? 'red')} small={small} />;
 }

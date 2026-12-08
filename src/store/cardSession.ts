@@ -31,6 +31,19 @@ export function loadSession(examId: string, fk: string): CardSession | null {
   return s;
 }
 
+/** Обновляем состав очереди, сохраняя порядок и шаг ответа на текущей карточке. */
+export function resumeSession(saved: CardSession, currentKeys: string[]): CardSession {
+  const currentSet = new Set(currentKeys);
+  const done = saved.keys.slice(0, saved.pos).filter((key) => currentSet.has(key));
+  const rest = saved.keys.slice(saved.pos).filter((key) => currentSet.has(key));
+  const seen = new Set([...done, ...rest]);
+  const added = currentKeys.filter((key) => !seen.has(key));
+  const keys = [...done, ...rest, ...added];
+  const pos = done.length;
+  const step = saved.keys[saved.pos] === keys[pos] ? saved.step : 0;
+  return { ...saved, keys, pos, step };
+}
+
 export function saveSession(examId: string, s: CardSession) {
   try {
     const all = loadAll(examId);

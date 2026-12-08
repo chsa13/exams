@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { orderByPriority } from '../engine/catalog';
+import { searchEntries, searchTerms } from '../engine/search';
+import { SearchBox } from '../ui/SearchBox';
 import { shuffle } from '../engine/ticket';
 import { useCat, usePath } from '../exam';
-import { useProgress, useStore } from '../store/progress';
+import { useProgress } from '../store/progress';
 import { FacetBody, UsesLinks } from '../ui/FacetView';
 import { Grade } from '../ui/Grade';
 import { LevelMark, Star, StatusDot } from '../ui/LevelSwitch';
@@ -15,12 +16,26 @@ import type { MockSpec } from '../content/schema';
 export function ProofsPage() {
   const cat = useCat();
   const path = usePath();
-  const store = useStore();
   const st = useProgress();
   const [sp] = useSearchParams();
   const focus = sp.get('topic');
-  const proofs = cat.visibleFacets(st.mode).filter((f) => f.kind === 'proof');
-  const nextUp = useMemo(() => orderByPriority(proofs, (f) => f.key, store.get())[0], [cat, st.mode]);
+  const [q, setQ] = useState('');
+  const terms = useMemo(() => searchTerms(q), [q]);
+  const proofs = useMemo(() => cat.visibleFacets(st.mode).filter((f) => f.kind === 'proof'), [cat, st.mode]);
+  const results = useMemo(() => {
+    if (!terms.length) return proofs;
+    return searchEntries(proofs.map((facet) => ({
+      item: facet,
+      title: facet.unit.title,
+      topic: facet.topic.title,
+      text: [
+        facet.unit.statement?.text ?? '',
+        facet.unit.proof!.idea,
+        ...cat.proofPlan(facet.unit).flatMap((step) => [step.lemma ?? '', step.title, step.body]),
+      ],
+    })), terms);
+  }, [cat, proofs, terms]);
+  const topics = terms.length ? [...new Set(results.map((facet) => facet.topic))] : cat.visibleTopics(st.mode);
 
   useEffect(() => {
     if (!focus) return;
@@ -39,15 +54,14 @@ export function ProofsPage() {
         {proofRule(cat.exam.mock)}{' '}
         Тренируй по шагам: вспомни шаг → открой → сравни.
       </p>
-      {nextUp && (
-        <p>
-          <Link className="btn primary" to={path(`/proofs/${nextUp.unit.id}`)}>
-            Следующее по приоритету: {nextUp.unit.title}
-          </Link>
+      <SearchBox label="Поиск по доказательствам" placeholder="Поиск по теоремам и шагам доказательств…" value={q} onChange={setQ} />
+      {terms.length > 0 && (
+        <p role="status" className="muted small">
+          {results.length ? `Найдено: ${count(results.length, 'доказательство', 'доказательства', 'доказательств')}` : 'Ничего не найдено'}
         </p>
       )}
-      {cat.visibleTopics(st.mode).map((t) => {
-        const ps = proofs.filter((p) => p.topic.id === t.id);
+      {topics.map((t) => {
+        const ps = results.filter((p) => p.topic.id === t.id);
         if (!ps.length) return null;
         return (
           <section key={t.id} id={`topic-${t.id}`} className="proof-topic">

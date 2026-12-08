@@ -3,9 +3,46 @@ import { dirname, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { exams } from './content';
+import { Catalog, taskKey } from './src/engine/catalog';
 
 // Сайт живёт на GitHub Pages по адресу chsa13.github.io/exams/.
 const BASE = '/exams/';
+
+// Материалы доступны Vite при сборке, а браузеру каталог отдаёт только метаданные и ключи прогресса.
+function examDirectory(): Plugin {
+  const id = 'virtual:exam-directory';
+  const resolvedId = '\0' + id;
+  return {
+    name: 'exam-directory',
+    resolveId(source) {
+      if (source === id) return resolvedId;
+    },
+    load(source) {
+      if (source !== resolvedId) return;
+      const summaries = exams.map((exam) => {
+        const { id, short, subject, kind, icon, dates, when, format, scope, levels, star, features } = exam;
+        const catalog = new Catalog(exam);
+        const keysFor = (mode: 'basic' | 'all') => ({
+          theory: catalog.visibleFacets(mode).map((facet) => facet.key),
+          tasks: catalog.visibleTasks(mode).map(taskKey),
+        });
+        return {
+          id, short, subject, kind, icon, dates, when, format, scope, levels, star, features,
+          progressKeys: { basic: keysFor('basic'), all: keysFor('all') },
+        };
+      });
+      const loaders = exams.map(({ id }) => {
+        const name = id.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+        return `[${JSON.stringify(id)}, () => import(${JSON.stringify(`/content/${id}/index.ts`)}).then(module => module.${name})]`;
+      });
+      return `
+        export const examSummaries = ${JSON.stringify(summaries)};
+        const loaders = new Map([${loaders.join(',')}]);
+        export const loadExam = id => loaders.get(id)();
+      `;
+    },
+  };
+}
 
 /** Все адреса сайта (без BASE): '', 'linal-kr2', 'linal-kr2/cards', 'linal-kr2/topic/maps', ... */
 function siteRoutes(): string[] {
@@ -46,6 +83,6 @@ function pagesRoutes(): Plugin {
 
 export default defineConfig({
   base: BASE,
-  plugins: [react(), pagesRoutes()],
+  plugins: [react(), examDirectory(), pagesRoutes()],
   build: { chunkSizeWarningLimit: 1000 },
 });

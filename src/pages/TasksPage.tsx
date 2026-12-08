@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { TASK_TYPE_LABEL, type Task, type TaskType } from '../content/schema';
 import { orderByPriority, taskKey } from '../engine/catalog';
+import { searchEntries, searchTerms } from '../engine/search';
 import { countActivity } from '../analytics';
 import { useCat } from '../exam';
 import { useProgress, useStore } from '../store/progress';
@@ -13,6 +14,7 @@ import { count } from '../plural';
 import { TopicPicker, topicsLabel } from '../ui/TopicPicker';
 import { MultiSeg } from '../ui/MultiSeg';
 import { SideFilters } from '../ui/Menu';
+import { SearchBox } from '../ui/SearchBox';
 
 type TaskOrder = 'priority' | 'topics';
 const ORDER_LABEL: Record<TaskOrder, string> = { priority: 'Сначала слабые', topics: 'По темам' };
@@ -30,6 +32,19 @@ export function TasksPage() {
   const store = useStore();
   const st = useProgress();
   const [sp, setSp] = useSearchParams();
+  const [query, setQuery] = useState('');
+  const terms = useMemo(() => searchTerms(query), [query]);
+  const matches = useMemo(() => {
+    if (!terms.length) return null;
+    const skills = new Map(cat.exam.skills?.map((skill) => [skill.id, skill.title]));
+    return new Set(searchEntries(cat.tasks.map((task) => ({
+      item: task,
+      title: TASK_TYPE_LABEL[task.type],
+      topic: cat.topicById.get(task.topic)?.title,
+      text: [task.prompt, task.source ?? '', skills.get(task.skill ?? '') ?? ''],
+    })), terms));
+  }, [cat, terms]);
+  const matchesSearch = (task: Task) => !matches || matches.has(task);
   // Типы через запятую; пусто — все типы. Старые ссылки `type=<тип>` открывают один тип.
   const allTypes = (Object.keys(TASK_TYPE_LABEL) as TaskType[]).filter((x) => cat.tasks.some((t) => t.type === x));
   const typeParam = sp.get('type')?.split(',') ?? [];
@@ -86,14 +101,16 @@ export function TasksPage() {
     // порядок фиксируем на фильтр, чтобы список не прыгал после оценки
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, topic, skill, order, st.mode, cat]);
-  const topicCount = (id: string) => byTypeSkill(st.mode).filter((t) => t.topic === id).length;
+  const results = list.map((task, i) => ({ task, n: i + 1 })).filter(({ task }) => matchesSearch(task));
+  const resultCount = count(results.length, 'задача', 'задачи', 'задач');
+  const topicCount = (id: string) => byTypeSkill(st.mode).filter((t) => t.topic === id && matchesSearch(t)).length;
   /** Сколько задач этого типа в выбранных темах — число у пункта переключателя. */
-  const typeCount = (x: TaskType) => bySkill(st.mode).filter((t) => t.type === x && (!topics.length || topics.includes(t.topic))).length;
+  const typeCount = (x: TaskType) => bySkill(st.mode).filter((t) => t.type === x && (!topics.length || topics.includes(t.topic)) && matchesSearch(t)).length;
   const summary = [
     topicsLabel(visibleTopics, topics),
     ...(pickedTypes.length && pickedTypes.length < allTypes.length ? [pickedTypes.map((x) => TASK_TYPE_LABEL[x].toLowerCase()).join(', ')] : []),
     ...(skill ? [cat.exam.skills?.find((x) => x.id === skill)?.title ?? ''] : []),
-    count(list.length, 'задача', 'задачи', 'задач'),
+    resultCount,
   ].join(', ');
 
   return (
@@ -132,13 +149,19 @@ export function TasksPage() {
             </button>
           ))}
         </div>
-        <span className="muted small side-count">{count(list.length, 'задача', 'задачи', 'задач')}</span>
+        <span className="muted small side-count">{resultCount}</span>
       </div>
       </SideFilters>
       <div className="side-main">
         <p className="muted side-lead">{cat.exam.tasksNote}</p>
-        {list.map((t, i) => (
-          <TaskCard key={t.id} task={t} n={i + 1} />
+        <SearchBox label="Поиск по задачам" placeholder="Поиск по условиям и темам…" value={query} onChange={setQuery} />
+        {matches && (
+          <p role="status" className="muted small">
+            {results.length ? `Найдено: ${resultCount}` : 'По этому запросу с выбранными фильтрами ничего не найдено'}
+          </p>
+        )}
+        {results.map(({ task, n }) => (
+          <TaskCard key={task.id} task={task} n={n} />
         ))}
       </div>
     </div>

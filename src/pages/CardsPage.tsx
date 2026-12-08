@@ -4,6 +4,7 @@ import { KIND_LABEL, type Kind } from "../content/schema";
 import { orderByPriority, type Catalog, type Facet } from "../engine/catalog";
 import {
   loadSession,
+  resumeSession,
   saveSession,
   type CardSession,
 } from "../store/cardSession";
@@ -172,19 +173,7 @@ export function CardsPage() {
     const saved = loadSession(examId, filterKey);
     if (!saved) return fresh();
 
-    const currentKeys = buildQueue();
-    const currentSet = new Set(currentKeys);
-    const done = saved.keys
-      .slice(0, saved.pos)
-      .filter((k) => currentSet.has(k));
-    const rest = saved.keys.slice(saved.pos).filter((k) => currentSet.has(k));
-    const seen = new Set([...done, ...rest]);
-    const added = currentKeys.filter((k) => !seen.has(k));
-    const keys = [...done, ...rest, ...added];
-    const pos = done.length;
-    const step = saved.keys[saved.pos] === keys[pos] ? saved.step : 0;
-
-    return { ...saved, keys, pos, step };
+    return resumeSession(saved, buildQueue());
   };
 
   const [state, setState] = useState<{ scope: string; session: CardSession }>(

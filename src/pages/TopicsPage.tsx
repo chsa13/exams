@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { levelVisible, readiness, score, unitVisible } from '../engine/catalog';
+import { searchEntries, searchTerms, unitSearchText } from '../engine/search';
+import { SearchBox } from '../ui/SearchBox';
 import { useCat, usePath } from '../exam';
 import { useProgress, type State, type Status } from '../store/progress';
 import { StatusDot } from '../ui/LevelSwitch';
@@ -15,61 +17,90 @@ export function TopicsPage() {
   const p = usePath();
   const st = useProgress();
   const [q, setQ] = useState('');
-  const query = q.trim().toLowerCase();
+  const terms = useMemo(() => searchTerms(q), [q]);
   const hits = useMemo(() => {
-    if (query.length < 2) return [];
-    return cat.topics.flatMap((t) =>
-      t.units
-        .filter((u) => unitVisible(u, st.mode) && u.title.toLowerCase().includes(query))
-        .map((u) => ({ t, u })),
-    );
-  }, [query, st.mode, cat]);
+    if (!terms.length) return [];
+    return searchEntries(cat.visibleTopics(st.mode).flatMap((t) =>
+      visibleUnits(t, st.mode).map((u) => ({
+        item: { t, u },
+        title: u.title,
+        topic: t.title,
+        text: unitSearchText(u, st.mode),
+      })),
+    ), terms);
+  }, [terms, st.mode, cat]);
 
   return (
     <div className="page">
       <h1>Справочник</h1>
-      <input className="search" placeholder="Поиск по названию вопроса…" value={q} onChange={(e) => setQ(e.target.value)} />
-      {query.length >= 2 && (
-        <ul className="hits">
-          {hits.length === 0 && <li className="muted">Ничего не найдено</li>}
-          {hits.map(({ t, u }) => (
-            <li key={u.id}>
-              <Link to={p(`/topic/${t.id}?u=${u.id}`)}>{u.title}</Link> <span className="muted small">— {t.title}</span>
-            </li>
-          ))}
-        </ul>
+      <SearchBox label="Поиск по справочнику" placeholder="Поиск по темам и тексту вопросов…" value={q} onChange={setQ} />
+      {terms.length > 0 ? (
+        <>
+          <p role="status" className="muted small">
+            {hits.length ? `Найдено: ${count(hits.length, 'вопрос', 'вопроса', 'вопросов')}` : 'Ничего не найдено'}
+          </p>
+          {hits.length > 0 && (
+            <ul className="hits">
+              {hits.map(({ t, u }) => (
+                <li key={u.id}>
+                  <Link to={p(`/topic/${t.id}?u=${u.id}`)}>{u.title}</Link> <span className="muted small">— {t.title}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        <div className="topic-list">
+          {cat.visibleTopics(st.mode).map((t) => {
+            const keys = cat.facets.filter((f) => f.topic.id === t.id && (st.mode === 'all' || f.level === 'basic')).map((f) => f.key);
+            return (
+              <Link key={t.id} to={p(`/topic/${t.id}`)} className="topic-card">
+                <div className="topic-title">{t.title}</div>
+                <div className="topic-meta">
+                  <span>{cat.exam.sourceLabel ?? 'Лонгрид'} {t.longread}</span>
+                  <span>
+                    {count(keys.length, 'вопрос', 'вопроса', 'вопросов')}, {Math.round(score(readiness(keys, st)) * 100)}%
+                  </span>
+                </div>
+                {/* Легенда у каждой из карточек повторялась бы: шкалы и процента темы хватает. */}
+                <ProgressBar r={readiness(keys, st)} legend={false} />
+              </Link>
+            );
+          })}
+        </div>
       )}
-      <div className="topic-list">
-        {cat.visibleTopics(st.mode).map((t) => {
-          const keys = cat.facets.filter((f) => f.topic.id === t.id && (st.mode === 'all' || f.level === 'basic')).map((f) => f.key);
-          return (
-            <Link key={t.id} to={p(`/topic/${t.id}`)} className="topic-card">
-              <div className="topic-title">{t.title}</div>
-              <div className="topic-meta">
-                <span>{cat.exam.sourceLabel ?? 'Лонгрид'} {t.longread}</span>
-                <span>
-                  {count(keys.length, 'вопрос', 'вопроса', 'вопросов')}, {Math.round(score(readiness(keys, st)) * 100)}%
-                </span>
-              </div>
-              {/* Легенда у каждой из карточек повторялась бы: шкалы и процента темы хватает. */}
-              <ProgressBar r={readiness(keys, st)} legend={false} />
-            </Link>
-          );
-        })}
-      </div>
     </div>
   );
 }
 
 export function TopicPage() {
   const { id } = useParams();
+  return <TopicContent key={id} id={id} />;
+}
+
+function TopicContent({ id }: { id: string | undefined }) {
   const [sp] = useSearchParams();
+  const { key: locationKey } = useLocation();
+  const [search, setSearch] = useState({ locationKey, query: '' });
+  const q = search.locationKey === locationKey ? search.query : '';
   const st = useProgress();
   const cat = useCat();
   const p = usePath();
   const topics = cat.visibleTopics(st.mode);
   const topic = cat.topicById.get(id ?? '');
   const focus = sp.get('u');
+  const terms = useMemo(() => searchTerms(q), [q]);
+  const units = useMemo(() => {
+    if (!topic) return [];
+    const visible = visibleUnits(topic, st.mode);
+    if (!terms.length) return visible;
+    const matched = new Set(searchEntries(visible.map((unit) => ({
+      item: unit,
+      title: unit.title,
+      text: unitSearchText(unit, st.mode),
+    })), terms));
+    return visible.filter((unit) => matched.has(unit));
+  }, [topic, st.mode, terms]);
 
   useEffect(() => {
     if (!focus) return;
@@ -78,13 +109,15 @@ export function TopicPage() {
     el.scrollIntoView({ block: 'start' });
     el.classList.add('flash');
     const t = setTimeout(() => el.classList.remove('flash'), 1600);
-    return () => clearTimeout(t);
-  }, [focus, id]);
+    return () => {
+      clearTimeout(t);
+      el.classList.remove('flash');
+    };
+  }, [focus, locationKey]);
 
   if (!topic) return <div className="page">Тема не найдена. <Link to={p('/topics')}>К списку тем</Link></div>;
   const idx = topics.indexOf(topic);
-  const units = visibleUnits(topic, st.mode);
-  const hidden = topic.units.length - units.length;
+  const hidden = topic.units.length - visibleUnits(topic, st.mode).length;
 
   const keys = topicKeys(cat, topic, st);
   return (
@@ -116,6 +149,12 @@ export function TopicPage() {
         <div className="ref-progress">
           <ProgressBar r={readiness(keys, st)} />
         </div>
+        <SearchBox label="Поиск в теме" placeholder="Поиск в этой теме…" value={q} onChange={(query) => setSearch({ locationKey, query })} />
+        {terms.length > 0 && (
+          <p role="status" className="muted small">
+            {units.length ? `Найдено: ${count(units.length, 'вопрос', 'вопроса', 'вопросов')}` : 'В этой теме ничего не найдено'}
+          </p>
+        )}
         {units.map((u) => (
           <UnitCard key={u.id} unit={u} mode={st.mode} />
         ))}

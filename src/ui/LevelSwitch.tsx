@@ -61,7 +61,7 @@ function RedPlusBlack() {
 }
 
 /** Звёздочки у названия экзамена: оба уровня «🔴» и «🔴+⚫» либо звёздочка курса. */
-export function ExamStars({ exam }: { exam: Exam }) {
+export function ExamStars({ exam }: { exam: Pick<Exam, 'levels' | 'star'> }) {
   if (exam.levels)
     return (
       <span className="exam-stars">

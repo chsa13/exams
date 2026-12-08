@@ -1591,7 +1591,7 @@ details[open] > summary {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
-.katex {
+.md .katex {
   font-size: 1.07em;
 }
 /* Знак препинания сразу за строчной формулой стоит внутри её последнего куска, чтобы не уйти на новую строку
