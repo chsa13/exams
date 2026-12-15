@@ -16,11 +16,14 @@ describe('Зачёт по Python', () => {
     expect(on(27)).toEqual({ phase: 'past', days: 1 });
   });
 
-  it('has 10 course tickets, 2 original tickets and 3 tasks in each', () => {
+  it('has 10 course tickets, 20 original tickets and 3 tasks in each', () => {
     expect(exam.mock).toMatchObject({ kind: 'oral', minutes: 15, slotMinutes: 20 });
-    expect(variants).toEqual(Array.from({ length: 12 }, (_, i) =>
+    expect(variants).toEqual(Array.from({ length: 30 }, (_, i) =>
       i < 10 ? `Демобилет ${i + 1}` : `Авторский билет ${i + 1}`));
-    expect(exam.tasks.length).toBe(36);
+    expect(exam.tasks).toHaveLength(90);
+    expect(exam.tasks.map((t) => t.id)).toEqual(
+      variants.flatMap((_, i) => [1, 2, 3].map((slot) => `ticket-${i + 1}-${slot}`)),
+    );
     expect(cat.visibleFacets('basic')).toHaveLength(24);
   });
 

@@ -1,6 +1,9 @@
 import type { Task } from '../../src/content/schema';
 import { demo } from './demo';
 import { practice } from './practice';
+import { tickets13to18 } from './tickets13to18';
+import { tickets19to24 } from './tickets19to24';
+import { tickets25to30 } from './tickets25to30';
 import { topics } from './topics';
 
 export interface Exercise {
@@ -30,7 +33,9 @@ function task(ex: Exercise, origin: string): Task {
   };
 }
 
+const original = [...practice, ...tickets13to18, ...tickets19to24, ...tickets25to30];
+
 export const tasks = [
   ...demo.map((ex) => task(ex, 'Демобилет')),
-  ...practice.map((ex) => task(ex, 'Авторский билет')),
+  ...original.map((ex) => task(ex, 'Авторский билет')),
 ];
