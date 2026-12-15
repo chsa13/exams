@@ -8,6 +8,8 @@ import { useCat } from '../exam';
 import { useProgress, useStore } from '../store/progress';
 import { Grade } from '../ui/Grade';
 import { ScaleMark, StatusDot } from '../ui/LevelSwitch';
+import { TaskAnswer, TaskText } from '../ui/TaskAnswer';
+import { useVariants, VariantSelect } from '../ui/VariantSelect';
 import { Md } from '../ui/Md';
 import { fmt } from './HomePage';
 import { count } from '../plural';
@@ -56,6 +58,8 @@ export function TasksPage() {
   const topicParam = sp.get('topic')?.split(',') ?? [];
   const topics = visibleTopics.filter((t) => topicParam.includes(t.id)).map((t) => t.id);
   const topic = topics.join(',');
+  const variants = useVariants();
+  const variant = variants[Number(sp.get('variant')) - 1] ?? '';
   const skill = sp.get('skill') ?? '';
   // Порядок банка: «Сначала слабые» — очередь по приоритету, перемешивается при каждом открытии;
   // «По темам» — как в справочнике, номера задач не меняются. Выбор запоминается в браузере.
@@ -87,26 +91,27 @@ export function TasksPage() {
   };
 
   /** Задачи под навык, без фильтра по типу и теме. */
-  const bySkill = (mode: typeof st.mode) => cat.visibleTasks(mode).filter((t) => !skill || t.skill === skill);
+  const bySkill = (mode: typeof st.mode) => cat.visibleTasks(mode).filter((t) => (!skill || t.skill === skill) && (!variant || t.variant === variant));
   /** Задачи под тип и навык, без фильтра по теме. */
   const byTypeSkill = (mode: typeof st.mode) => bySkill(mode).filter((t) => types.includes(t.type));
   const list = useMemo(() => {
     const s = store.get();
     const pool = byTypeSkill(s.mode).filter((t) => !topics.length || topics.includes(t.topic));
-    if (order === 'topics') {
+    if (variant || order === 'topics') {
       const rank = new Map(cat.topics.map((t, i) => [t.id, i]));
       return pool.map((t, i) => [t, i] as const).sort(([a, i], [b, j]) => rank.get(a.topic)! - rank.get(b.topic)! || i - j).map(([t]) => t);
     }
     return orderByPriority(pool, taskKey, s);
     // порядок фиксируем на фильтр, чтобы список не прыгал после оценки
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, topic, skill, order, st.mode, cat]);
+  }, [type, topic, skill, variant, order, st.mode, cat]);
   const results = list.map((task, i) => ({ task, n: i + 1 })).filter(({ task }) => matchesSearch(task));
   const resultCount = count(results.length, 'задача', 'задачи', 'задач');
   const topicCount = (id: string) => byTypeSkill(st.mode).filter((t) => t.topic === id && matchesSearch(t)).length;
   /** Сколько задач этого типа в выбранных темах — число у пункта переключателя. */
   const typeCount = (x: TaskType) => bySkill(st.mode).filter((t) => t.type === x && (!topics.length || topics.includes(t.topic)) && matchesSearch(t)).length;
   const summary = [
+    ...(variant ? [variant] : []),
     topicsLabel(visibleTopics, topics),
     ...(pickedTypes.length && pickedTypes.length < allTypes.length ? [pickedTypes.map((x) => TASK_TYPE_LABEL[x].toLowerCase()).join(', ')] : []),
     ...(skill ? [cat.exam.skills?.find((x) => x.id === skill)?.title ?? ''] : []),
@@ -128,6 +133,13 @@ export function TasksPage() {
             )}
           </MultiSeg>
         )}
+        {variants.length > 0 && (
+          <>
+            <span className="side-label">Билет</span>
+            <VariantSelect value={variant} empty="Все билеты"
+              onChange={(v) => set('variant', v ? String(variants.indexOf(v) + 1) : '')} />
+          </>
+        )}
         <span className="side-label">Темы</span>
         <TopicPicker topics={visibleTopics} value={topics} onChange={(list) => set('topic', list.join(','))} counts={topicCount} />
         {cat.exam.skills && <span className="side-label">Навык</span>}
@@ -141,14 +153,18 @@ export function TasksPage() {
             ))}
           </select>
         )}
-        <span className="side-label">Порядок</span>
-        <div className="seg seg-order" role="radiogroup" aria-label="Порядок">
-          {(Object.keys(ORDER_LABEL) as TaskOrder[]).map((o) => (
-            <button key={o} role="radio" aria-checked={order === o} className={order === o ? 'on' : ''} onClick={() => setOrder(o)}>
-              {ORDER_LABEL[o]}
-            </button>
-          ))}
-        </div>
+        {!variant && (
+          <>
+            <span className="side-label">Порядок</span>
+            <div className="seg seg-order" role="radiogroup" aria-label="Порядок">
+              {(Object.keys(ORDER_LABEL) as TaskOrder[]).map((o) => (
+                <button key={o} role="radio" aria-checked={order === o} className={order === o ? 'on' : ''} onClick={() => setOrder(o)}>
+                  {ORDER_LABEL[o]}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <span className="muted small side-count">{resultCount}</span>
       </div>
       </SideFilters>
@@ -183,12 +199,12 @@ export function TaskCard({ task, n, showGrade = true }: { task: Task; n?: number
       <header className="task-head">
         {n !== undefined && <span className="task-n">{n}</span>}
         <ScaleMark scales={task.scales} star={task.star} />
-        <span className="tag">{TASK_TYPE_LABEL[task.type]}</span>
+        <span className="tag">{task.variant ?? TASK_TYPE_LABEL[task.type]}</span>
         <span className="task-topic">{cat.topicById.get(task.topic)?.title}</span>
         <span className="task-points">{fmt(task.points)} б.</span>
         <StatusDot status={st.items[key]?.status ?? 'new'} />
       </header>
-      <Md text={task.prompt} />
+      <TaskText text={task.prompt} />
       {task.hints.map(
         (h, i) =>
           shown[i] && (
@@ -206,7 +222,7 @@ export function TaskCard({ task, n, showGrade = true }: { task: Task; n?: number
       {open && (
         <div className="answer">
           <div className="label">Решение</div>
-          <Md text={task.answer} />
+          <TaskAnswer task={task} />
         </div>
       )}
       <div className="row">

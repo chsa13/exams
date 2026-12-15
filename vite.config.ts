@@ -20,14 +20,14 @@ function examDirectory(): Plugin {
     load(source) {
       if (source !== resolvedId) return;
       const summaries = exams.map((exam) => {
-        const { id, short, subject, kind, icon, dates, when, format, scope, levels, star, features } = exam;
+        const { id, short, subject, kind, icon, dates, sessions, when, format, scope, levels, star, features } = exam;
         const catalog = new Catalog(exam);
         const keysFor = (mode: 'basic' | 'all') => ({
           theory: catalog.visibleFacets(mode).map((facet) => facet.key),
           tasks: catalog.visibleTasks(mode).map(taskKey),
         });
         return {
-          id, short, subject, kind, icon, dates, when, format, scope, levels, star, features,
+          id, short, subject, kind, icon, dates, sessions, when, format, scope, levels, star, features,
           progressKeys: { basic: keysFor('basic'), all: keysFor('all') },
         };
       });

@@ -8,7 +8,8 @@ import { useCat, usePath } from '../exam';
 import { storageKey, useProgress, useStore, type MockResult, type Mode, type Status } from '../store/progress';
 import { FacetBody } from '../ui/FacetView';
 import { ScaleMark, Star, StatusDot } from '../ui/LevelSwitch';
-import { Md } from '../ui/Md';
+import { TaskAnswer, TaskText } from '../ui/TaskAnswer';
+import { VariantSelect } from '../ui/VariantSelect';
 import { fmt } from './HomePage';
 import { count } from '../plural';
 
@@ -19,6 +20,7 @@ interface Saved {
   stage: Stage;
   started: number;
   answerStarted: number;
+  minutes?: number;
   scores: Record<string, number>;
   qs: SavedQuestion[];
 }
@@ -79,15 +81,18 @@ export function MockPage() {
   const cat = useCat();
   const { exam } = cat;
   const spec = exam.mock;
-  const isTest = spec.kind === 'test';
+  const oral = spec.kind === 'oral';
+  const tasksOnly = spec.kind !== 'ticket';
+  const clockLabel = oral ? 'Устный ответ' : tasksOnly ? 'Контрольная' : 'Подготовка';
   // Время на работу и на ответ (у контрольной проверка без таймера).
-  const PREP_MIN = spec.kind === 'ticket' ? spec.prepMin : spec.minutes;
+  const restored = useMemo(() => restore(cat), [cat]);
+  const [variant, setVariant] = useState('');
+  const [minutes, setMinutes] = useState(restored?.s.minutes ?? (spec.kind === 'ticket' ? spec.prepMin : spec.minutes));
   const ANSWER_MIN = spec.kind === 'ticket' ? spec.answerMin : null;
   const rules = scoringOf(cat);
   const path = usePath();
   const store = useStore();
   const st = useProgress();
-  const restored = useMemo(() => restore(cat), [cat]);
   const [stage, setStage] = useState<Stage>(restored?.s.stage ?? 'intro');
   const [qs, setQs] = useState<TicketQuestion[]>(restored?.qs ?? []);
   const [mode, setModeLocal] = useState<Mode>(restored?.s.mode ?? st.mode);
@@ -129,14 +134,15 @@ export function MockPage() {
       stage,
       started,
       answerStarted,
+      minutes,
       scores,
       qs: pack(qs),
     });
-  }, [exam.id, stage, qs, mode, started, answerStarted, scores]);
+  }, [exam.id, stage, qs, mode, started, answerStarted, minutes, scores]);
 
   const start = () => {
     setModeLocal(st.mode);
-    setQs(generateMock(cat, st.mode));
+    setQs(generateMock(cat, st.mode, variant));
     trackEvent('mock-start', { exam: exam.id });
     setScores({});
     setStarted(Date.now());
@@ -173,6 +179,38 @@ export function MockPage() {
   };
 
   if (attempt) return <AttemptPage key={attempt.date} m={attempt} rules={rules} />;
+
+  if (stage === 'intro' && oral) {
+    return (
+      <div className="page page-narrow">
+        <h1>{spec.title}</h1>
+        <p>Проговори решение каждой задачи вслух. Выбери готовый билет или получи по одной случайной задаче из каждой темы. После ответа открой разбор и поставь себе баллы.</p>
+        <table className="tbl">
+          <thead><tr><th>Тема</th><th>Баллы</th></tr></thead>
+          <tbody>{spec.slots.map((slot) => (
+            <tr key={slot.label}><td>{slot.label}</td><td>{slot.points}</td></tr>
+          ))}</tbody>
+        </table>
+        <p>Для зачёта нужно набрать минимум 3,5 из 8 и объяснить хотя бы одну ключевую идею в каждой задаче. <Link to={path('/how')}>Как получить 9 или 10</Link></p>
+        <div className="oral-options">
+          <label>Билет
+            <VariantSelect value={variant} onChange={setVariant} empty="Случайные задачи" />
+          </label>
+          <label>Таймер
+            <select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+              <option value={spec.minutes}>{spec.minutes} минут на разбор</option>
+              <option value={spec.slotMinutes}>{spec.slotMinutes} минут на весь слот</option>
+            </select>
+          </label>
+        </div>
+        <div className="row">
+          <button className="primary big-btn" onClick={start}>Начать</button>
+          <Link to={path('/tasks')}>Тренироваться без таймера</Link>
+        </div>
+        <MockHistory />
+      </div>
+    );
+  }
 
   if (stage === 'intro' && spec.kind === 'test') {
     const slotPoints = spec.slots.every((s) => s.points !== undefined);
@@ -252,7 +290,7 @@ export function MockPage() {
         <ScoringNote rules={rules} />
         <ol>
           <li>
-            <b>Подготовка — {PREP_MIN} минут.</b> Пиши ответы на бумаге, без материалов, как на коллоквиуме.
+            <b>Подготовка — {minutes} минут.</b> Пиши ответы на бумаге, без материалов, как на коллоквиуме.
           </li>
           <li>
             <b>Ответ — {ANSWER_MIN} минут.</b> Открывай эталон по каждому вопросу, сравнивай и честно ставь себе баллы.
@@ -267,61 +305,53 @@ export function MockPage() {
     );
   }
 
+  const abortControl = confirmAbort ? (
+    <div className="settings-confirm">
+      <p className="small">Прервать? Результат не сохранится.</p>
+      <div className="row">
+        <button className="danger-solid" onClick={() => setStage('intro')}>
+          Прервать
+        </button>
+        <button onClick={() => setConfirmAbort(false)}>Отмена</button>
+      </div>
+    </div>
+  ) : (
+    <button onClick={() => setConfirmAbort(true)}>Прервать</button>
+  );
+
   if (stage === 'prep') {
-    const left = started + PREP_MIN * 60_000 - now;
+    const left = started + minutes * 60_000 - now;
     return (
       <div className="page page-side side-right">
         <aside className="side mock-side" aria-label="Время и вопросы">
-          <MockClock label={isTest ? 'Контрольная' : 'Подготовка'} left={left} warn />
+          <MockClock label={clockLabel} left={left} warn />
           <p className="small muted">
-            {count(qs.length, isTest ? 'задача' : 'вопрос', isTest ? 'задачи' : 'вопроса', isTest ? 'задач' : 'вопросов')}, {fmt(totals(qs, {}, rules).redMax)} б.
+            {count(qs.length, tasksOnly ? 'задача' : 'вопрос', tasksOnly ? 'задачи' : 'вопроса', tasksOnly ? 'задач' : 'вопросов')}, {fmt(totals(qs, {}, rules).redMax)} б.
           </p>
           <QuestionMap qs={qs} />
           <button className="primary" onClick={toAnswer}>
-            {isTest ? 'Сдать и проверить →' : 'Перейти к ответу →'}
+            {oral ? 'Проверить ответы →' : tasksOnly ? 'Сдать и проверить →' : 'Перейти к ответу →'}
           </button>
-          {confirmAbort ? (
-            <div className="settings-confirm">
-              <p className="small">Прервать? Результат не сохранится.</p>
-              <div className="row">
-                <button className="danger-solid" onClick={() => setStage('intro')}>
-                  Прервать
-                </button>
-                <button onClick={() => setConfirmAbort(false)}>Отмена</button>
-              </div>
-            </div>
-          ) : (
-            <button onClick={() => setConfirmAbort(true)}>Прервать</button>
-          )}
+          {abortControl}
         </aside>
         <div className="side-main">
           <div className={`timer mock-bar ${left <= 0 ? 'timer-over' : left < 5 * 60_000 ? 'timer-warn' : ''}`}>
-            {isTest ? 'Контрольная' : 'Подготовка'}: {left <= 0 ? 'время вышло' : clock(left)}
+            {clockLabel}: {left <= 0 ? 'время вышло' : clock(left)}
           </div>
           <TicketList qs={qs} />
           <div className="row mock-bar">
             <button className="primary" onClick={toAnswer}>
-              {isTest ? 'Сдать и проверить →' : 'Перейти к ответу →'}
+              {oral ? 'Проверить ответы →' : tasksOnly ? 'Сдать и проверить →' : 'Перейти к ответу →'}
             </button>
-            {!confirmAbort && <button onClick={() => setConfirmAbort(true)}>Прервать</button>}
+            {abortControl}
           </div>
-          {confirmAbort && (
-            <div className="settings-confirm mock-bar">
-              <p className="small">Прервать? Результат не сохранится.</p>
-              <div className="row">
-                <button className="danger-solid" onClick={() => setStage('intro')}>
-                  Прервать
-                </button>
-                <button onClick={() => setConfirmAbort(false)}>Отмена</button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     );
   }
 
   if (stage === 'answer') {
+    const incomplete = oral && qs.some((q) => scores[`${q.n}:0`] === undefined);
     const left = ANSWER_MIN === null ? 0 : answerStarted + ANSWER_MIN * 60_000 - now;
     const t = totals(qs, scores, rules);
     return (
@@ -347,9 +377,10 @@ export function MockPage() {
           </p>
           <QuestionMap qs={qs} scores={scores} />
           <GateStatus qs={qs} scores={scores} rules={rules} />
-          <button className="primary" onClick={finish}>
+          <button className="primary" disabled={incomplete} onClick={finish}>
             Завершить и сохранить
           </button>
+          {oral && abortControl}
         </aside>
         <div className="side-main">
         <div className={`timer mock-bar ${left <= 0 && ANSWER_MIN !== null ? 'timer-over' : ''}`}>
@@ -367,7 +398,9 @@ export function MockPage() {
           </span>
         </div>
         <p className="muted small">
-          {isTest
+          {oral
+            ? 'Сравни ход рассуждений с разбором. Оцени каждое задание целиком от нуля до максимума. Уточняющие вопросы помогут проверить себя.'
+            : tasksOnly
             ? 'Открывай решение и отмечай, сколько баллов поставил бы себе проверяющий. Ответ без обоснования — не больше половины.'
             : 'Открывай эталон и отмечай, сколько баллов поставил бы себе экзаменатор.'}
         </p>
@@ -391,9 +424,11 @@ export function MockPage() {
             </section>
           );
         })}
-        <button className="primary big-btn" onClick={finish}>
+        {incomplete && <p className="small muted">Для сохранения оцени все три задания.</p>}
+        <button className="primary big-btn" disabled={incomplete} onClick={finish}>
           Завершить и сохранить
         </button>
+        {oral && <div className="mock-bar">{abortControl}</div>}
         </div>
       </div>
     );
@@ -408,8 +443,8 @@ export function MockPage() {
       <h1>Результат</h1>
       <ResultSummary qs={qs} scores={scores} rules={rules} mode={mode} />
       <div className="row">
-        <button className="primary" onClick={start}>
-          {isTest ? 'Решить новую КР' : 'Решить новый билет'}
+        <button className="primary" onClick={oral ? () => setStage('intro') : start}>
+          {oral ? 'Выбрать билет' : tasksOnly ? 'Решить новую КР' : 'Решить новый билет'}
         </button>
         <button
           onClick={() => {
@@ -419,7 +454,7 @@ export function MockPage() {
         >
           История попыток
         </button>
-        {isTest ? (
+        {tasksOnly ? (
           <Link className="btn" to={path('/tasks')}>
             К банку задач
           </Link>
@@ -456,6 +491,13 @@ function ResultSummary({ qs, scores, rules, mode }: { qs: TicketQuestion[]; scor
           </div>
         )}
       </div>
+      {exam.mock.kind === 'oral' && (
+        <p>{t.red === 8
+          ? 'Все 8 баллов за задачи. Для 9 нужно ещё обосновать решение или предложить проверку, для 10 — сделать и то и другое.'
+          : t.red < 3.5 || qs.some((q) => !scores[`${q.n}:0`])
+            ? 'Цель для зачёта — минимум 3,5 балла и хотя бы одна объяснённая ключевая идея в каждой задаче.'
+            : 'По сумме порог пройден. Проверь, что объяснил хотя бы одну ключевую идею в каждой задаче. Если часть основного материала упущена, оценка не выше 5.'}</p>
+      )}
       <GateStatus qs={qs} scores={scores} rules={rules} />
     </>
   );
@@ -543,14 +585,15 @@ function ReviewQuestion({ q, got, locked }: { q: TicketQuestion; got: (i: number
     <div className="tq">
       <div className="tq-head">
         <ScaleMark scales={q.scales} star={q.task?.star} />
-        <span className="tq-n">{q.task && cat.exam.mock.kind === 'test' ? 'Задача' : 'Вопрос'} {q.n}</span>
+        <span className="tq-n">{q.task && cat.exam.mock.kind !== 'ticket' ? 'Задача' : 'Вопрос'} {q.n}</span>
         {q.facet && <span className="tag">{q.label ?? KIND_LABEL[q.facet.kind]}</span>}
+        {q.task?.variant && <span className="tag">{q.task.variant} — {q.label}</span>}
         {q.task && cat.exam.mock.kind === 'test' && <span className="tag">{TASK_TYPE_LABEL[q.task.type]}</span>}
         <span className="tq-score">
           <StatusDot status={scoreStatus(sum, max)} /> {fmt(sum)} из {fmt(max)}
         </span>
       </div>
-      <div className="tq-body">{q.task ? <Md text={q.task.prompt} /> : <b>{questionTitle(cat, q)}</b>}</div>
+      <div className="tq-body">{q.task ? <TaskText text={q.task.prompt} /> : <b>{questionTitle(cat, q)}</b>}</div>
       {q.parts.length > 1 && (
         <p className="small muted">
           {q.parts.map((p, i) => `${p.label}: ${fmt(got(i))} из ${fmt(p.max)}`).join('; ')}
@@ -560,7 +603,7 @@ function ReviewQuestion({ q, got, locked }: { q: TicketQuestion; got: (i: number
       <RevealButton open={open} setOpen={setOpen} task={!!q.task} />
       {open && (
         <>
-          <div className="answer">{q.task ? <Md text={q.task.answer} /> : <FacetBody unit={q.facet!.unit} kind={q.facet!.kind} />}</div>
+          <div className="answer">{q.task ? <TaskAnswer task={q.task} /> : <FacetBody unit={q.facet!.unit} kind={q.facet!.kind} />}</div>
           {q.facet && (
             <Link className="small" to={path(`/topic/${q.facet.topic.id}?u=${q.facet.unit.id}`)}>
               Открыть в справочнике
@@ -654,11 +697,12 @@ function TicketList({ qs }: { qs: TicketQuestion[] }) {
               <div key={q.n} className="tq" id={`q-${q.n}`}>
                 <div className="tq-head">
                   <ScaleMark scales={q.scales} star={q.task?.star} />
-                  <span className="tq-n">{q.task && cat.exam.mock.kind === 'test' ? 'Задача' : 'Вопрос'} {q.n}</span>
+                  <span className="tq-n">{q.task && cat.exam.mock.kind !== 'ticket' ? 'Задача' : 'Вопрос'} {q.n}</span>
+                  {q.task?.variant && <span className="tag">{q.task.variant} — {q.label}</span>}
                   {q.facet && q.label && <span className="tag">{q.label}</span>}
                   <b>{q.parts.map((p) => fmt(p.max)).join(' + ')} б.</b>
                 </div>
-                <div className="tq-body">{q.task ? <Md text={q.task.prompt} /> : questionTitle(cat, q)}</div>
+                <div className="tq-body">{q.task ? <TaskText text={q.task.prompt} /> : questionTitle(cat, q)}</div>
               </div>
             ))}
           </section>
@@ -690,14 +734,15 @@ function AnswerQuestion({
     <div className="tq" id={`q-${q.n}`}>
       <div className="tq-head">
         <ScaleMark scales={q.scales} star={q.task?.star} />
-        <span className="tq-n">{q.task && cat.exam.mock.kind === 'test' ? 'Задача' : 'Вопрос'} {q.n}</span>
+        <span className="tq-n">{q.task && cat.exam.mock.kind !== 'ticket' ? 'Задача' : 'Вопрос'} {q.n}</span>
         {q.facet && <span className="tag">{q.label ?? KIND_LABEL[q.facet.kind]}</span>}
+        {q.task?.variant && <span className="tag">{q.task.variant} — {q.label}</span>}
         {q.task && cat.exam.mock.kind === 'test' && <span className="tag">{TASK_TYPE_LABEL[q.task.type]}</span>}
       </div>
-      <div className="tq-body">{q.task ? <Md text={q.task.prompt} /> : <b>{questionTitle(cat, q)}</b>}</div>
+      <div className="tq-body">{q.task ? <TaskText text={q.task.prompt} /> : <b>{questionTitle(cat, q)}</b>}</div>
       <RevealButton open={open} setOpen={setOpen} task={!!q.task} />
       {open && (
-        <div className="answer">{q.task ? <Md text={q.task.answer} /> : <FacetBody unit={q.facet!.unit} kind={q.facet!.kind} />}</div>
+        <div className="answer">{q.task ? <TaskAnswer task={q.task} /> : <FacetBody unit={q.facet!.unit} kind={q.facet!.kind} />}</div>
       )}
       {q.parts.map((p, i) => {
         const k = `${q.n}:${i}`;
@@ -794,7 +839,7 @@ function QuestionMap({ qs, scores }: { qs: TicketQuestion[]; scores?: Record<str
           key={q.n}
           role="listitem"
           className={state(q)}
-          title={`${q.task && cat.exam.mock.kind === 'test' ? 'Задача' : 'Вопрос'} ${q.n}`}
+          title={`${q.task && cat.exam.mock.kind !== 'ticket' ? 'Задача' : 'Вопрос'} ${q.n}`}
           onClick={() => document.getElementById(`q-${q.n}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })}
         >
           {q.n}

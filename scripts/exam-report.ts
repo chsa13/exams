@@ -69,9 +69,9 @@ const slotLine = (s: MockSlot) => {
   const flag = fit.length === 0 ? '  ← НЕТ ЗАДАЧ' : fit.length < 4 ? '  ← мало, билеты будут повторяться' : '';
   console.log(`  ${pad(s.label, 60)}${lpad(fit.length, 4)} задач${wrongPts ? `, ${wrongPts} с другими баллами` : ''}${flag}`);
 };
-if (exam.mock.kind === 'test') {
+if (exam.mock.kind !== 'ticket') {
   const sum = exam.mock.slots.reduce((a, s) => a + (s.points ?? 0), 0);
-  console.log(`  ${exam.mock.minutes} минут, ${exam.mock.slots.length} позиций, ${sum} баллов${exam.mock.scoreCap ? `, в оценку ${exam.mock.scoreCap}` : ''}`);
+  console.log(`  ${exam.mock.minutes} минут, ${exam.mock.slots.length} позиций, ${sum} баллов${exam.mock.kind === 'test' && exam.mock.scoreCap ? `, в оценку ${exam.mock.scoreCap}` : ''}`);
   exam.mock.slots.forEach(slotLine);
 } else if (exam.mock.layout) {
   const l = exam.mock.layout;

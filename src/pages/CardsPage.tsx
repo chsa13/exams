@@ -35,6 +35,7 @@ const STUDY_ORDER: Status[] = ["weak", "new", "shaky", "known"];
 
 /** Что спросить по карточке: у теоремы с доказательством — формулировку и доказательство сразу. */
 function askFor(cat: Catalog, f: Facet): string {
+  if (cat.exam.mock.kind === "oral") return "Объясни на примере кода";
   if (f.kind !== "proof") return ASK[f.kind];
   const lemmas = cat.lemmaChain(f.unit).length;
   const head = f.unit.statement ? "Сформулируй и докажи" : "Докажи";

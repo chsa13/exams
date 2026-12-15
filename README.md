@@ -13,6 +13,7 @@
 | [Коллоквиум по матанализу, пилотный поток](https://chsa13.github.io/exams/pilot-colloc) | 18 ноября |
 | [КР2 по дискретной математике](https://chsa13.github.io/exams/dm-kr2) | 9–13 ноября |
 | [Коллоквиум по линалу](https://chsa13.github.io/exams/linal-colloc) | 7–14 декабря |
+| [Зачёт по Python](https://chsa13.github.io/exams/python-zachet) | 21, 22 и 26 декабря |
 
 Неофициальный конспект от студентов по программе курсов, не заменяет материалы курса.
 

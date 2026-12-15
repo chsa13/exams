@@ -18,17 +18,18 @@ function day(iso: string): number {
 
 type Phase = 'soon' | 'now' | 'past';
 
-export function phaseOf(exam: Pick<Exam, 'dates'>, now = Date.now()): { phase: Phase; days: number } {
+export function phaseOf(exam: Pick<Exam, 'dates' | 'sessions'>, now = Date.now()): { phase: Phase; days: number } {
   const today = new Date(now);
   const t = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  const [start, end] = exam.dates.map(day);
+  const [first, end] = exam.dates.map(day);
+  const start = exam.sessions?.map(day).find((date) => date >= t) ?? first;
   if (t < start) return { phase: 'soon', days: Math.round((start - t) / DAY) };
   if (t <= end) return { phase: 'now', days: 0 };
   return { phase: 'past', days: Math.round((t - end) / DAY) };
 }
 
 /** «через 8 дней», «завтра», «идёт сейчас», «прошло». */
-export function Countdown({ exam }: { exam: Pick<Exam, 'dates'> }) {
+export function Countdown({ exam }: { exam: Pick<Exam, 'dates' | 'sessions'> }) {
   const { phase, days } = phaseOf(exam);
   if (phase === 'now') return <span className="badge badge-now">идёт сейчас</span>;
   if (phase === 'past') return <span className="badge badge-past">прошло</span>;
@@ -43,7 +44,7 @@ export function HubPage() {
     const pa = phaseOf(a);
     const pb = phaseOf(b);
     if (pa.phase !== pb.phase) return order[pa.phase] - order[pb.phase];
-    return pa.phase === 'past' ? pa.days - pb.days : day(a.dates[0]) - day(b.dates[0]);
+    return pa.days - pb.days || day(a.dates[0]) - day(b.dates[0]);
   });
   const current = sorted.filter((e) => phaseOf(e).phase !== 'past');
   const past = sorted.filter((e) => phaseOf(e).phase === 'past');

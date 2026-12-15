@@ -2956,3 +2956,88 @@ p.timer-over {
     transition: none !important;
   }
 }
+
+/* Фрагменты программ сохраняют отступы. На узком экране прокручивается только код. */
+.program {
+  padding: 14px 16px;
+  margin: 12px 0;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  line-height: 1.55;
+  tab-size: 4;
+}
+.md code {
+  font-family: ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+}
+.md :not(pre) > code {
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+  color: var(--accent-ink);
+}
+.follow-ups {
+  margin-top: 16px;
+}
+.follow-ups details {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.follow-ups summary {
+  font-weight: 500;
+  padding-block: 10px;
+}
+.oral-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0;
+}
+.oral-options label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 500;
+}
+.oral-options select {
+  max-width: 100%;
+  min-width: 0;
+}
+.answer .program {
+  background: var(--surface);
+}
+.program pre {
+  margin: 0;
+  overflow-x: auto;
+  font-size: inherit;
+}
+.program .wrap-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.program-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+.program-tools button {
+  font-size: 13px;
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.program-tools [aria-pressed='true'] {
+  color: var(--accent-ink);
+  border-color: currentColor;
+}
+@media (max-width: 500px) {
+  .program {
+    padding: 12px 8px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 370px) {
+  .grade {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

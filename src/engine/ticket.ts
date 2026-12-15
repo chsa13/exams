@@ -44,8 +44,9 @@ function take<T>(pool: T[], n: number, used: Set<string>, id: (x: T) => string):
 }
 
 /** Пробник экзамена: билет коллоквиума или контрольная — по конфигу экзамена. */
-export function generateMock(cat: Catalog, mode: Mode): TicketQuestion[] {
+export function generateMock(cat: Catalog, mode: Mode, variant?: string): TicketQuestion[] {
   const spec = cat.exam.mock;
+  if (spec.kind === 'oral') return generateTest(cat, mode, spec.slots, variant);
   if (spec.kind === 'test') return generateTest(cat, mode, spec.slots);
   return spec.layout ? generateLayoutTicket(cat, mode, spec.layout) : generateTicket(cat, mode);
 }
@@ -194,9 +195,9 @@ export function generateTicket(cat: Catalog, mode: Mode): TicketQuestion[] {
 }
 
 /** Контрольная: по одной задаче на каждую позицию, без повторов. */
-export function generateTest(cat: Catalog, mode: Mode, slots: MockSlot[]): TicketQuestion[] {
+export function generateTest(cat: Catalog, mode: Mode, slots: MockSlot[], variant?: string): TicketQuestion[] {
   const used = new Set<string>();
-  const pool = cat.visibleTasks(mode);
+  const pool = cat.visibleTasks(mode).filter((t) => !variant || t.variant === variant);
   return numbered(
     slots.flatMap((slot) => {
       const t = pickForSlot(pool, slot, used);
@@ -220,6 +221,7 @@ export interface Scoring {
 
 export function scoringOf(cat: Catalog): Scoring {
   const spec = cat.exam.mock;
+  if (spec.kind === 'oral') return {};
   if (spec.kind === 'test') return { scoreCap: spec.scoreCap };
   return spec.layout ? { theoryGate: spec.layout.theoryGate, scoreCap: spec.layout.scoreCap } : {};
 }

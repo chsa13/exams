@@ -53,7 +53,7 @@ describe('exams', () => {
 
   it('mock slots point to existing topics and have matching tasks', () => {
     for (const e of exams) {
-      const slots = e.mock.kind === 'test' ? e.mock.slots : (e.mock.layout?.taskSlots ?? []);
+      const slots = e.mock.kind !== 'ticket' ? e.mock.slots : (e.mock.layout?.taskSlots ?? []);
       const topicIds = new Set(e.topics.map((t) => t.id));
       for (const s of slots) {
         for (const t of s.topics ?? []) expect(topicIds.has(t), `${e.id}: ${s.label} -> ${t}`).toBe(true);

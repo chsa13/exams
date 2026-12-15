@@ -8,7 +8,7 @@ import { GLYPHS, SITE_ICON } from '../src/ui/glyphs';
 // Меняешь правило — меняй его здесь и в CLAUDE.md и сразу приводи к нему ВСЕ экзамены, а не только новый.
 
 const TASKS_TAIL = 'Сначала реши сам, потом открывай подсказки по одной, и только потом решение.';
-const MOCK_TITLE = { ticket: 'Пробный билет', test: 'Пробная КР' } as const;
+const MOCK_TITLE = { ticket: 'Пробный билет', test: 'Пробная КР', oral: 'Пробный зачёт' } as const;
 const HOW_FACTS = ['Когда', 'Время', 'Что входит', 'Нельзя'];
 const HOW_LAST = 'Как готовиться на сайте';
 /** Чего не должно быть в текстах: уровни — компонентом Star, пробный вариант — по названию из mock.title. */
@@ -29,7 +29,7 @@ describe('exam texts follow one style', () => {
 
       it('subject is the subject only; short is «Коллоквиум по …» / «КР2 по …»', () => {
         expect(e.subject).not.toMatch(/поток|,/);
-        expect(e.short).toMatch(/^(Коллоквиум|КР\d*) по /);
+        expect(e.short).toMatch(/^(Коллоквиум|Зачёт|КР\d*) по /);
       });
 
       it('when / format / scope: one line each, no trailing period', () => {
@@ -49,8 +49,8 @@ describe('exam texts follow one style', () => {
       });
 
       it('how: title, facts list, last section «Как готовиться на сайте»', () => {
-        expect(how.split('\n')[0]).toMatch(/^# Как устроен(а)? (коллоквиум|контрольная)$/);
-        for (const f of HOW_FACTS) expect(how, `нет пункта **${f}:**`).toContain(`- **${f}:** `);
+        expect(how.split('\n')[0]).toMatch(/^# Как устроен(а)? (коллоквиум|зачёт|контрольная)$/);
+        for (const f of HOW_FACTS.map((f) => e.mock.kind === 'oral' && f === 'Нельзя' ? 'Как отвечать' : f)) expect(how, `нет пункта **${f}:**`).toContain(`- **${f}:** `);
         const h2 = [...how.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
         expect(h2.at(-1)).toBe(HOW_LAST);
         const last = how.slice(how.lastIndexOf(`## ${HOW_LAST}`)).split('\n').filter((l) => /^\d+\. /.test(l));

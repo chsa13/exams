@@ -301,6 +301,7 @@ function listTag(mock: MockSpec, list: string | undefined): string | undefined {
 
 /** Сколько дают за доказательство в билете — по конфигу пробника. */
 function proofRule(mock: MockSpec): ReactNode {
+  if (mock.kind === "oral") return null;
   if (mock.kind === 'test') return 'На контрольной надо объяснять, почему ответ верен, — а для этого нужно понимать, почему верны теоремы.';
   const lists = mock.layout?.proofLists;
   if (lists) {

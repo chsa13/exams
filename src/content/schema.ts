@@ -65,7 +65,7 @@ export interface Topic {
   units: Unit[];
 }
 
-export type TaskType = 'quantifiers' | 'true-false' | 'prove' | 'compute' | 'construct';
+export type TaskType = 'quantifiers' | 'true-false' | 'prove' | 'compute' | 'construct' | 'trace';
 
 export interface Task {
   id: string;
@@ -85,6 +85,8 @@ export interface Task {
   hints: string[];
   answer: string;
   source?: string;
+  variant?: string;
+  followUps?: [question: string, answer: string][];
 }
 
 /** Разделы сайта, которые есть у экзамена. */
@@ -149,6 +151,7 @@ export interface TicketLayout {
  */
 export type MockSpec =
   | { kind: 'ticket'; title: string; prepMin: number; answerMin: number; layout?: TicketLayout }
+  | { kind: 'oral'; title: string; minutes: number; slotMinutes: number; slots: MockSlot[] }
   | {
       kind: 'test';
       title: string;
@@ -171,6 +174,8 @@ export interface Exam {
   icon: string;
   /** Первый и последний день проведения (ISO, YYYY-MM-DD). */
   dates: [string, string];
+  /** Отдельные дни сдачи, если экзамен идёт с перерывами. */
+  sessions?: string[];
   /** Когда — по-человечески: «26–30 октября», «5 ноября, 10:00–11:00». */
   when: string;
   /** Формат одной строкой: время, что можно, как сдаётся. */
@@ -215,6 +220,7 @@ export const TASK_TYPE_LABEL: Record<TaskType, string> = {
   prove: 'Доказать',
   compute: 'Найти',
   construct: 'Построить',
+  trace: 'Разбор кода',
 };
 
 /** Строка с LaTeX без экранирования обратных слешей. */

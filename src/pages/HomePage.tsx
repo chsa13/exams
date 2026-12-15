@@ -32,7 +32,7 @@ export function HomePage() {
   const lastMock = mocks.at(-1);
   const trend = mocks.slice(-12);
   const kinds = KINDS.filter(([k]) => fs.some((f) => f.kind === k));
-  const isTest = exam.mock.kind === 'test';
+  const tasksOnly = exam.mock.kind !== 'ticket';
   const hasTasks = exam.features.includes('tasks');
   // Прогресс и действие — одна плитка: что уже выучено и куда идти дальше. Главная кнопка одна.
   const theoryTile = (
@@ -41,9 +41,9 @@ export function HomePage() {
       ring={<ReadyRing title="Теория" r={all} />}
       title="Теория"
       sub={`${all.known} из ${count(all.total, 'вопроса', 'вопросов', 'вопросов')} на «знаю»`}
-      action={isTest ? 'Теория карточками' : 'Учить карточки'}
+      action={tasksOnly ? 'Теория карточками' : 'Учить карточки'}
       to={p('/cards')}
-      primary={!isTest}
+      primary={!tasksOnly}
     />
   );
   const tasksTile = (
@@ -54,12 +54,12 @@ export function HomePage() {
       sub={`${ts.known} из ${count(ts.total, 'задачи', 'задач', 'задач')} на «знаю»`}
       action="Решать задачи"
       to={p('/tasks')}
-      primary={isTest}
+      primary={tasksOnly}
     />
   );
   // В контрольной из задач главное — задачи, поэтому они идут первыми.
-  const tiles = !hasTasks ? [theoryTile] : isTest ? [tasksTile, theoryTile] : [theoryTile, tasksTile];
-  const minutes = exam.mock.kind === 'ticket' ? `${exam.mock.prepMin} минут, как на коллоквиуме` : `${exam.mock.minutes} минут, как на контрольной`;
+  const tiles = !hasTasks ? [theoryTile] : tasksOnly ? [tasksTile, theoryTile] : [theoryTile, tasksTile];
+  const mockDescription = exam.mock.kind === 'ticket' ? `${exam.mock.prepMin} минут, как на коллоквиуме` : exam.mock.kind === 'oral' ? 'Выбор билета и таймера' : `${exam.mock.minutes} минут, как на контрольной`;
 
   return (
     <div className="page home">
@@ -95,7 +95,7 @@ export function HomePage() {
                 )}
               </>
             ) : (
-              minutes
+              mockDescription
             )
           }
           chart={
