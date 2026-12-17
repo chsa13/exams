@@ -1,5 +1,4 @@
 import { useNow, clock } from '../ui/clock';
-import { ScoreCalculator } from '../ui/ScoreCalculator';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { KIND_LABEL, TASK_TYPE_LABEL, type TicketLayout } from '../content/schema';
@@ -431,7 +430,6 @@ export function MockPage() {
       </p>
       <h1>{exam.gre ? 'Результат письменной части' : 'Результат'}</h1>
       <ResultSummary qs={qs} scores={scores} rules={rules} mode={mode} />
-      {exam.gre && <ScoreCalculator />}
       <div className="row">
         <button className="primary" onClick={oral || exam.gre ? () => setStage('intro') : start}>
           {oral ? 'Выбрать билет' : exam.gre ? 'Новый вариант' : tasksOnly ? 'Решить новую КР' : 'Решить новый билет'}

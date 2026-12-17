@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom';
 import type { Kind } from '../content/schema';
 import { readiness, score, taskKey, type Readiness } from '../engine/catalog';
 import { greKey } from '../engine/gre';
-import { ScoreCalculator } from '../ui/ScoreCalculator';
 import { useCat, usePath } from '../exam';
 import { useProgress, type Status } from '../store/progress';
 import { Star, StatusDot } from '../ui/LevelSwitch';
@@ -73,7 +72,7 @@ export function HomePage() {
           <Countdown exam={exam} />
         </div>
         <p className="muted">
-          {exam.when}. {exam.format}. <Link to={p('/how')}>{gre ? 'План и правила экзамена' : 'Как устроено и как готовиться'}{' '}→</Link>
+          {exam.when}. {exam.format}. <Link to={p('/how')}>{gre ? 'Правила экзамена' : 'Как устроено и как готовиться'}{' '}→</Link>
         </p>
       </section>
 
@@ -118,8 +117,6 @@ export function HomePage() {
           to={p('/mock')}
         />
       </section>
-
-      {gre && <ScoreCalculator />}
 
       <section className="home-map">
         <h2>Карта готовности</h2>

@@ -39,13 +39,3 @@ export function gradeGre(questions: GreQuestion[], answers: GreRun['answers']) {
   const correct = questions.filter(q => answers[q.id] === q.correct).length;
   return { correct, score: 10 * correct / questions.length };
 }
-
-export function examScore(test: number, written: number, nineQuizzes: boolean) {
-  const threshold = nineQuizzes ? 3.5 : 6;
-  return {
-    threshold,
-    total: (test + 4 * written) / 5,
-    minimum: (5 * threshold - test) / 4,
-    guaranteedTest: test >= 6,
-  };
-}

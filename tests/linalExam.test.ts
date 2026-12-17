@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { linalExam } from '../content/linal-exam';
 import { gre } from '../content/linal-exam/gre';
 import { Catalog } from '../src/engine/catalog';
-import { examScore, gradeGre, greKey, startGre } from '../src/engine/gre';
+import { gradeGre, greKey, startGre } from '../src/engine/gre';
 import { generateMock, totals } from '../src/engine/ticket';
 import { ProgressStore } from '../src/store/progress';
 
@@ -100,11 +100,5 @@ describe('linal-exam', () => {
     expect(store.get().mocks).toHaveLength(0);
     store.reset();
     expect(store.get().greRun).toBeUndefined();
-  });
-
-  it('separates the guaranteed GRE threshold from the overall score', () => {
-    expect(examScore(6, 2.875, true)).toEqual({ threshold: 3.5, minimum: 2.875, total: 3.5, guaranteedTest: true });
-    expect(examScore(6, 6, false)).toEqual({ threshold: 6, minimum: 6, total: 6, guaranteedTest: true });
-    expect(examScore(5, 10, true)).toMatchObject({ total: 9, guaranteedTest: false });
   });
 });

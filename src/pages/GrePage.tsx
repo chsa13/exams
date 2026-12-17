@@ -9,7 +9,6 @@ import { useProgress, useStore } from '../store/progress';
 import { clock, useNow } from '../ui/clock';
 import { Md } from '../ui/Md';
 import { ProgressBar } from '../ui/ProgressBar';
-import { ScoreCalculator } from '../ui/ScoreCalculator';
 import { fmt } from './HomePage';
 
 export function GrePage() {
@@ -37,10 +36,9 @@ export function GrePage() {
     return (
       <div className="page page-narrow">
         <h1>GRE — верно {correct} из {questions.length}</h1>
-        {run.deadline && <>
+        {run.deadline && (
           <p>{fmt(score)} из 10 по тренировочной шкале. Перед письменной частью сделай перерыв на 60 минут.</p>
-          <ScoreCalculator />
-        </>}
+        )}
         <div className="row">
           <button className="primary" onClick={() => store.setGreRun()}>К выбору тренировки</button>
           {retry}
