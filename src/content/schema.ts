@@ -67,7 +67,19 @@ export interface Topic {
 
 export type TaskType = 'quantifiers' | 'true-false' | 'prove' | 'compute' | 'construct' | 'trace';
 
+export interface GreQuestion {
+  id: string;
+  taskId: string;
+  prompt: string;
+  options: string[];
+  correct: number;
+  explanation: string;
+  sample?: boolean;
+}
+
 export interface Task {
+  /** Постоянный номер в исходной подборке. */
+  number?: number;
   id: string;
   topic: string;
   /** Навык из списка «что нужно уметь» (Exam.skills). Без него задача — для понимания, в пробную КР не идёт. */
@@ -90,7 +102,7 @@ export interface Task {
 }
 
 /** Разделы сайта, которые есть у экзамена. */
-export type Feature = 'topics' | 'cards' | 'proofs' | 'quant' | 'tasks' | 'mock';
+export type Feature = 'topics' | 'cards' | 'proofs' | 'quant' | 'tasks' | 'mock' | 'gre';
 
 /** Что лектор просит уметь на контрольной: отдельный фильтр в банке задач. */
 export interface Skill {
@@ -190,6 +202,7 @@ export interface Exam {
    */
   star?: StarColor;
   features: Feature[];
+  gre?: GreQuestion[];
   mock: MockSpec;
   /** Пояснение над банком задач. */
   tasksNote: string;

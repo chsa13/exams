@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import type { Kind } from '../content/schema';
 import { readiness, score, taskKey, type Readiness } from '../engine/catalog';
+import { greKey } from '../engine/gre';
+import { ScoreCalculator } from '../ui/ScoreCalculator';
 import { useCat, usePath } from '../exam';
 import { useProgress, type Status } from '../store/progress';
 import { Star, StatusDot } from '../ui/LevelSwitch';
@@ -26,6 +28,7 @@ export function HomePage() {
   const st = useProgress();
   const fs = cat.visibleFacets(st.mode);
   const all = readiness(fs.map((f) => f.key), st);
+  const gre = exam.gre && readiness(exam.gre.map(greKey), st);
   const ts = readiness(cat.visibleTasks(st.mode).map(taskKey), st);
   // Попытки на текущем уровне; под баллом — как они менялись (последние 12).
   const mocks = st.mocks.filter((m) => m.mode === st.mode && m.redMax > 0);
@@ -59,7 +62,7 @@ export function HomePage() {
   );
   // В контрольной из задач главное — задачи, поэтому они идут первыми.
   const tiles = !hasTasks ? [theoryTile] : tasksOnly ? [tasksTile, theoryTile] : [theoryTile, tasksTile];
-  const mockDescription = exam.mock.kind === 'ticket' ? `${exam.mock.prepMin} минут, как на коллоквиуме` : exam.mock.kind === 'oral' ? 'Выбор билета и таймера' : `${exam.mock.minutes} минут, как на контрольной`;
+  const mockDescription = gre ? '5 задач на 180 минут' : exam.mock.kind === 'ticket' ? `${exam.mock.prepMin} минут, как на коллоквиуме` : exam.mock.kind === 'oral' ? 'Выбор билета и таймера' : `${exam.mock.minutes} минут, как на контрольной`;
 
   return (
     <div className="page home">
@@ -70,11 +73,18 @@ export function HomePage() {
           <Countdown exam={exam} />
         </div>
         <p className="muted">
-          {exam.when}. {exam.format}. <Link to={p('/how')}>Как устроено и как готовиться{' '}→</Link>
+          {exam.when}. {exam.format}. <Link to={p('/how')}>{gre ? 'План и правила экзамена' : 'Как устроено и как готовиться'}{' '}→</Link>
         </p>
       </section>
 
       <section className="tiles" aria-label="Твой прогресс и что делать дальше">
+        {gre && <Tile
+          ring={<ReadyRing title="GRE" r={gre} />}
+          title="GRE"
+          sub={gre.known + ' из ' + gre.total + ' верно'}
+          action={st.greRun ? st.greRun.finished ? 'Разобрать ответы' : 'Продолжить тест' : 'Пройти тест'}
+          to={p('/gre')}
+        />}
         {tiles}
         <Tile
           ring={
@@ -108,6 +118,8 @@ export function HomePage() {
           to={p('/mock')}
         />
       </section>
+
+      {gre && <ScoreCalculator />}
 
       <section className="home-map">
         <h2>Карта готовности</h2>

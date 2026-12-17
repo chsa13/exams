@@ -51,7 +51,7 @@ export function ProofsPage() {
     <div className="page page-narrow">
       <h1>Доказательства</h1>
       <p className="muted">
-        {proofRule(cat.exam.mock)}{' '}
+        {cat.exam.gre ? 'В письменной части объясни, почему выбранный метод работает.' : proofRule(cat.exam.mock)}{' '}
         Тренируй по шагам: вспомни шаг → открой → сравни.
       </p>
       <SearchBox label="Поиск по доказательствам" placeholder="Поиск по теоремам и шагам доказательств…" value={q} onChange={setQ} />

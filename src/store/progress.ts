@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useCat } from '../exam';
+import type { GreQuestion } from '../content/schema';
+import { greKey, gradeGre, type GreRun } from '../engine/gre';
 import type { SavedQuestion } from '../engine/ticket';
 
 // Прогресс хранится в браузере (localStorage), отдельно для каждого экзамена. Сервер не нужен.
@@ -31,6 +33,8 @@ export interface State {
   /** ключ — `${unitId}:${kind}` для граней и `task:${id}` для задач */
   items: Record<string, ItemProgress>;
   mocks: MockResult[];
+  greRun?: GreRun;
+  lastGreScore?: number;
 }
 
 type Slot = 'progress' | 'cards' | 'mock';
@@ -139,6 +143,25 @@ export class ProgressStore {
       ...this.state,
       items: { ...this.state.items, [key]: { status, seen: (prev?.seen ?? 0) + 1, last: Date.now() } },
     });
+  }
+
+  setGreRun(greRun?: GreRun) {
+    this.set({ ...this.state, greRun });
+  }
+
+  finishGre(run: GreRun, questions: GreQuestion[]) {
+    if (this.state.greRun !== run || run.finished) return;
+    const items = { ...this.state.items };
+    for (const q of questions) {
+      const key = greKey(q);
+      items[key] = {
+        status: run.answers[q.id] === q.correct ? 'known' : 'weak',
+        seen: (items[key]?.seen ?? 0) + 1,
+        last: Date.now(),
+      };
+    }
+    const lastGreScore = run.deadline ? gradeGre(questions, run.answers).score : this.state.lastGreScore;
+    this.set({ ...this.state, items, greRun: { ...run, finished: true }, lastGreScore });
   }
 
   addMock(r: MockResult) {

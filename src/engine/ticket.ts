@@ -46,8 +46,7 @@ function take<T>(pool: T[], n: number, used: Set<string>, id: (x: T) => string):
 /** Пробник экзамена: билет коллоквиума или контрольная — по конфигу экзамена. */
 export function generateMock(cat: Catalog, mode: Mode, variant?: string): TicketQuestion[] {
   const spec = cat.exam.mock;
-  if (spec.kind === 'oral') return generateTest(cat, mode, spec.slots, variant);
-  if (spec.kind === 'test') return generateTest(cat, mode, spec.slots);
+  if (spec.kind !== 'ticket') return generateTest(cat, mode, spec.slots, variant);
   return spec.layout ? generateLayoutTicket(cat, mode, spec.layout) : generateTicket(cat, mode);
 }
 

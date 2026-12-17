@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useCat } from '../exam';
+import { greKey } from '../engine/gre';
 import { taskKey } from '../engine/catalog';
 import { parseProgress, useProgress, useStore, type State } from '../store/progress';
 import { clearShareHash, readShareHash, shareUrl } from '../store/share';
@@ -36,7 +37,7 @@ export function SettingsPage() {
   const [link, setLink] = useState('');
   const [showQr, setShowQr] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
-  const readLink = () => readShareHash(exam.id, location.hash, [...cat.facetByKey.keys(), ...exam.tasks.map(taskKey)]);
+  const readLink = () => readShareHash(exam.id, location.hash, [...cat.facetByKey.keys(), ...exam.tasks.map(taskKey), ...(exam.gre ?? []).map(greKey)]);
   const [incoming, setIncoming] = useState<Incoming | null>(() => {
     const s = readLink();
     return s && s !== 'bad' ? { state: s, from: 'link' } : null;
@@ -111,7 +112,7 @@ export function SettingsPage() {
   const upload = (file: File) => {
     const units = new Set(exam.topics.flatMap((t) => t.units.map((u) => u.id)));
     const tasks = new Set(exam.tasks.map((t) => t.id));
-    const ownKey = (key: string) => (key.startsWith('task:') ? tasks.has(key.slice(5)) : units.has(key.split(':')[0]));
+    const ownKey = (key: string) => exam.gre?.some(q => greKey(q) === key) || (key.startsWith('task:') ? tasks.has(key.slice(5)) : units.has(key.split(':')[0]));
     file
       .text()
       .then((t) => {

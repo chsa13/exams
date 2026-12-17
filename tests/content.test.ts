@@ -30,9 +30,15 @@ function texts(e: Exam): { where: string; text: string }[] {
     u.pitfalls?.forEach((p, i) => add(`pitfall${i}`, p));
   }
   all.push({ where: 'how', text: e.how });
+  for (const q of e.gre ?? []) {
+    for (const text of [q.prompt, ...q.options, q.explanation]) all.push({ where: q.id, text });
+  }
   for (const t of e.tasks) {
     all.push({ where: `${t.id}.prompt`, text: t.prompt });
     all.push({ where: `${t.id}.answer`, text: t.answer });
+    t.followUps?.forEach(([question, answer], i) => {
+      all.push({ where: t.id + '.followUp' + i, text: question }, { where: t.id + '.followUpAnswer' + i, text: answer });
+    });
     t.hints.forEach((h, i) => all.push({ where: `${t.id}.hint${i}`, text: h }));
   }
   return all;

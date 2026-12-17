@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { TASK_TYPE_LABEL, type Task, type TaskType } from '../content/schema';
 import { orderByPriority, taskKey } from '../engine/catalog';
 import { searchEntries, searchTerms } from '../engine/search';
 import { countActivity } from '../analytics';
-import { useCat } from '../exam';
+import { useCat, usePath } from '../exam';
 import { useProgress, useStore } from '../store/progress';
 import { Grade } from '../ui/Grade';
 import { ScaleMark, StatusDot } from '../ui/LevelSwitch';
@@ -59,6 +59,7 @@ export function TasksPage() {
   const topics = visibleTopics.filter((t) => topicParam.includes(t.id)).map((t) => t.id);
   const topic = topics.join(',');
   const variants = useVariants();
+  const bySource = !!cat.exam.gre;
   const variant = variants[Number(sp.get('variant')) - 1] ?? '';
   const skill = sp.get('skill') ?? '';
   // Порядок банка: «Сначала слабые» — очередь по приоритету, перемешивается при каждом открытии;
@@ -97,7 +98,8 @@ export function TasksPage() {
   const list = useMemo(() => {
     const s = store.get();
     const pool = byTypeSkill(s.mode).filter((t) => !topics.length || topics.includes(t.topic));
-    if (variant || order === 'topics') {
+    if (order === 'topics' && cat.tasks[0]?.number != null) return pool;
+    if ((variant && !bySource) || order === 'topics') {
       const rank = new Map(cat.topics.map((t, i) => [t.id, i]));
       return pool.map((t, i) => [t, i] as const).sort(([a, i], [b, j]) => rank.get(a.topic)! - rank.get(b.topic)! || i - j).map(([t]) => t);
     }
@@ -135,8 +137,8 @@ export function TasksPage() {
         )}
         {variants.length > 0 && (
           <>
-            <span className="side-label">Билет</span>
-            <VariantSelect value={variant} empty="Все билеты"
+            <span className="side-label">{bySource ? 'Источник' : 'Билет'}</span>
+            <VariantSelect value={variant} label={bySource ? 'Источник' : 'Билет'} empty={bySource ? 'Все задачи' : 'Все билеты'}
               onChange={(v) => set('variant', v ? String(variants.indexOf(v) + 1) : '')} />
           </>
         )}
@@ -153,13 +155,13 @@ export function TasksPage() {
             ))}
           </select>
         )}
-        {!variant && (
+        {(!variant || bySource) && (
           <>
             <span className="side-label">Порядок</span>
             <div className="seg seg-order" role="radiogroup" aria-label="Порядок">
               {(Object.keys(ORDER_LABEL) as TaskOrder[]).map((o) => (
                 <button key={o} role="radio" aria-checked={order === o} className={order === o ? 'on' : ''} onClick={() => setOrder(o)}>
-                  {ORDER_LABEL[o]}
+                  {o === 'topics' && cat.tasks[0]?.number != null ? 'По номерам' : ORDER_LABEL[o]}
                 </button>
               ))}
             </div>
@@ -186,6 +188,7 @@ export function TasksPage() {
 
 export function TaskCard({ task, n, showGrade = true }: { task: Task; n?: number; showGrade?: boolean }) {
   const cat = useCat();
+  const path = usePath();
   const st = useProgress();
   // какие подсказки открыты; «Подсказка» открывает первую закрытую по порядку, крестик закрывает свою
   const [shown, setShown] = useState<boolean[]>(() => task.hints.map(() => false));
@@ -197,10 +200,12 @@ export function TaskCard({ task, n, showGrade = true }: { task: Task; n?: number
   return (
     <article className="task" id={`t-${task.id}`}>
       <header className="task-head">
-        {n !== undefined && <span className="task-n">{n}</span>}
+        {n !== undefined && <span className="task-n">{task.number ?? n}</span>}
         <ScaleMark scales={task.scales} star={task.star} />
-        <span className="tag">{task.variant ?? TASK_TYPE_LABEL[task.type]}</span>
-        <span className="task-topic">{cat.topicById.get(task.topic)?.title}</span>
+        <span className="tag">{task.variant && !cat.exam.gre ? task.variant : TASK_TYPE_LABEL[task.type]}</span>
+        <span className="task-topic">
+          {task.number != null ? <Link to={path('/topic/' + task.topic)}>{cat.topicById.get(task.topic)?.title}</Link> : cat.topicById.get(task.topic)?.title}
+        </span>
         <span className="task-points">{fmt(task.points)} б.</span>
         <StatusDot status={st.items[key]?.status ?? 'new'} />
       </header>

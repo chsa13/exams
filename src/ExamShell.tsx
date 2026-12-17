@@ -14,6 +14,7 @@ import { ProofsPage, ProofPage } from './pages/ProofsPage';
 import { QuantPage } from './pages/QuantPage';
 import { TasksPage } from './pages/TasksPage';
 import { MockPage } from './pages/MockPage';
+import { GrePage } from './pages/GrePage';
 import { HowPage } from './pages/HowPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -23,6 +24,7 @@ const NAV: [string, string, Feature | null][] = [
   ['/cards', 'Карточки', 'cards'],
   ['/proofs', 'Доказательства', 'proofs'],
   ['/quant', 'Кванторы', 'quant'],
+  ['/gre', 'GRE', 'gre'],
   ['/tasks', 'Задачи', 'tasks'],
   ['/mock', '', 'mock'],
   ['/how', 'Как устроено', null],
@@ -120,6 +122,7 @@ export function ExamShell() {
           <Route path="proofs" element={only('proofs', <ProofsPage />)} />
           <Route path="proofs/:id" element={only('proofs', <ProofPage />)} />
           <Route path="quant" element={only('quant', <QuantPage />)} />
+          <Route path="gre" element={only('gre', <GrePage />)} />
           <Route path="tasks" element={only('tasks', <TasksPage />)} />
           <Route path="mock" element={only('mock', <MockPage />)} />
           <Route path="how" element={<HowPage />} />
