@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { linalExam } from '../content/linal-exam';
 import { gre } from '../content/linal-exam/gre';
 import { Catalog } from '../src/engine/catalog';
-import { gradeGre, greKey, startGre } from '../src/engine/gre';
+import { gradeGre, greKey, questionsOf, startGre } from '../src/engine/gre';
 import { generateMock, totals } from '../src/engine/ticket';
 import { ProgressStore } from '../src/store/progress';
 
@@ -28,6 +28,64 @@ describe('linal-exam', () => {
     }
     const sample = gre.find(q => q.sample)!;
     expect(sample.options[sample.correct]).toBe('I и III');
+  });
+
+  it('numbers GRE by bank position and selects practice from the topic linked to the written task', () => {
+    expect(cat.gre.map(e => e.number)).toEqual(gre.map((_, i) => i + 1));
+    expect(cat.gre.map(e => e.question)).toEqual(gre);
+    for (const { question, task } of cat.gre) {
+      expect(task.id).toBe(question.taskId);
+      expect(cat.topicById.has(task.topic)).toBe(true);
+    }
+    const topic = cat.gre[0].task.topic;
+    const pool = cat.gre.filter(e => e.task.topic === topic).map(e => e.question);
+    const run = startGre(pool, 'quick', new ProgressStore(linalExam.id).get(), 0);
+    expect(questionsOf(gre, run)?.map(q => q.id)).toEqual(run.ids);
+    expect(run.ids.every(id => pool.some(q => q.id === id))).toBe(true);
+    expect(questionsOf(gre, { ...run, ids: ['removed'] })).toBeUndefined();
+  });
+
+  it('keeps the timed answers, deadline and selected source when resuming the full exam', () => {
+    const store = new ProgressStore(linalExam.id);
+    const timed = { ...startGre(gre, 'full', store.get(), 1234), combined: true, variant: 'Из PDF' };
+    timed.answers[timed.ids[0]] = 2;
+    store.setGreRun(timed);
+    const qs = questionsOf(gre, timed)!;
+    store.finishGre(timed, qs);
+    store.finishGre(timed, qs);
+    store.importJson(store.exportJson());
+    const completed = store.get().greRun!;
+    expect(completed).toEqual({ ...timed, finished: true, finishedAt: timed.deadline });
+    expect(store.get().greHistory).toEqual([completed]);
+    store.setGreRun();
+    const practice = startGre(gre, 'quick', store.get(), 0);
+    store.setGreRun(practice);
+    store.finishGre(practice, questionsOf(gre, practice)!);
+    expect(store.get().greHistory).toEqual([completed]);
+    store.reset();
+    expect(store.get().greHistory).toBeUndefined();
+  });
+
+  it('imports the previous timed GRE format and merges histories without duplicating attempts', () => {
+    const original = new ProgressStore('before-history');
+    const run = startGre(gre, 'full', original.get(), 1234);
+    original.setGreRun(run);
+    original.finishGre(run, questionsOf(gre, run)!);
+    const previous = JSON.parse(original.exportJson());
+    delete previous.greHistory;
+    delete previous.greRun.finishedAt;
+    original.importJson(JSON.stringify(previous));
+    expect(original.get().greHistory?.[0].finishedAt).toBe(run.deadline);
+    const target = new ProgressStore('after-history');
+    const recent = startGre(gre, 'full', target.get(), 1235);
+    const qs = questionsOf(gre, recent)!;
+    for (const q of qs) recent.answers[q.id] = q.correct;
+    target.setGreRun(recent);
+    target.finishGre(recent, qs);
+    target.merge(original.get());
+    target.merge(original.get());
+    expect(target.get().greHistory?.map(r => r.finishedAt)).toEqual([run.deadline, recent.deadline]);
+    expect(target.get().lastGreScore).toBe(10);
   });
 
   it('draws five distinct written tasks, covering all skills', () => {

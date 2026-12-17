@@ -44,8 +44,16 @@ describe('exam texts follow one style', () => {
         else expect(e.tasksNote).toBe('');
       });
 
+      it('offers the shared theory sections and only links to banks with content', () => {
+        expect(e.features).toContain('topics');
+        expect(e.features).toContain('cards');
+        expect(e.features.includes('tasks')).toBe(e.tasks.length > 0);
+        expect(e.features.includes('gre')).toBe(!!e.gre?.length);
+        expect(e.features.includes('proofs')).toBe(e.topics.some(t => t.units.some(u => u.proof)));
+      });
+
       it('mock title matches its kind', () => {
-        expect(e.mock.title).toBe(e.gre ? 'Письменная часть' : MOCK_TITLE[e.mock.kind]);
+        expect(e.mock.title).toBe(e.gre ? 'Пробный экзамен' : MOCK_TITLE[e.mock.kind]);
       });
 
       it('how: title, facts list, last section «Как готовиться на сайте»', () => {

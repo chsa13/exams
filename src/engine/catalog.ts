@@ -1,4 +1,4 @@
-import type { Exam, Kind, Level, Task, Topic, Unit } from '../content/schema';
+import type { Exam, GreQuestion, Kind, Level, Task, Topic, Unit } from '../content/schema';
 import type { Mode, State, Status } from '../store/progress';
 
 /** Грань единицы — отдельный «вопрос»: определение, формулировка или доказательство. */
@@ -8,6 +8,12 @@ export interface Facet {
   topic: Topic;
   kind: Kind;
   level: Level;
+}
+
+export interface GreEntry {
+  question: GreQuestion;
+  task: Task;
+  number: number;
 }
 
 export interface PlanStep {
@@ -21,6 +27,7 @@ export interface PlanStep {
 export class Catalog {
   readonly topics: Topic[];
   readonly tasks: Task[];
+  readonly gre: GreEntry[];
   readonly facets: Facet[] = [];
   readonly unitById = new Map<string, { unit: Unit; topic: Topic }>();
   readonly topicById: Map<string, Topic>;
@@ -29,6 +36,8 @@ export class Catalog {
   constructor(readonly exam: Exam) {
     this.topics = exam.topics;
     this.tasks = exam.tasks;
+    const tasks = new Map(this.tasks.map(t => [t.id, t]));
+    this.gre = (exam.gre ?? []).map((question, i) => ({ question, number: i + 1, task: tasks.get(question.taskId)! }));
     for (const topic of exam.topics) {
       for (const unit of topic.units) {
         this.unitById.set(unit.id, { unit, topic });

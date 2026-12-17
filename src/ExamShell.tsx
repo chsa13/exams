@@ -18,16 +18,20 @@ import { GrePage } from './pages/GrePage';
 import { HowPage } from './pages/HowPage';
 import { SettingsPage } from './pages/SettingsPage';
 
-const NAV: [string, string, Feature | null][] = [
-  ['/', 'Главная', null],
+const THEORY: [string, string, Feature][] = [
   ['/topics', 'Справочник', 'topics'],
   ['/cards', 'Карточки', 'cards'],
   ['/proofs', 'Доказательства', 'proofs'],
+];
+
+const NAV: [string, string, Feature | null][] = [
+  ['/', 'Главная', null],
+  ['/topics', 'Теория', 'topics'],
   ['/quant', 'Кванторы', 'quant'],
   ['/gre', 'GRE', 'gre'],
   ['/tasks', 'Задачи', 'tasks'],
   ['/mock', '', 'mock'],
-  ['/how', 'Как устроено', null],
+  ['/how', 'Правила', null],
   // на компьютере настройки — шестерёнка в шапке, в меню телефона — пункт
   ['/settings', 'Настройки', null],
 ];
@@ -60,6 +64,9 @@ export function ExamShell() {
     };
   }, [menuOpen]);
   const has = (f: Feature | null) => !f || exam.features.includes(f);
+  const theory = THEORY.filter(([, , f]) => has(f));
+  const section = pathname.startsWith(p('/topic/')) ? '/topics' :
+    theory.find(([to]) => pathname === p(to) || pathname.startsWith(p(to + '/')))?.[0];
   const only = (f: Feature, el: ReactElement) => (has(f) ? el : <Navigate to={p('/')} replace />);
   return (
     <>
@@ -105,15 +112,22 @@ export function ExamShell() {
               end={to === '/'}
               onClick={() => setMenuOpen(false)}
               // «Главная» горит и по адресу со слэшем на конце (/<id>/): так открываются ссылки на экзамен с GitHub Pages;
-              // «Справочник» — и на страницах тем (/topic/<id>)
-              className={({ isActive }) => `${isActive || (to === '/' && pathname.replace(/\/$/, '') === p('/')) || (to === '/topics' && pathname.startsWith(p('/topic/'))) ? 'active' : ''} ${to === '/how' ? 'nav-info' : ''} ${to === '/settings' ? 'nav-mobile' : ''}`}
+              // «Теория» объединяет справочник, карточки и доказательства.
+              className={({ isActive }) => `${isActive || (to === '/' && pathname.replace(/\/$/, '') === p('/')) || (to === '/topics' && section) ? 'active' : ''} ${to === '/how' ? 'nav-info' : ''} ${to === '/settings' ? 'nav-mobile' : ''}`}
             >
-              {to === '/mock' ? exam.mock.title : label}
+              {to === '/mock' ? exam.mock.title : to === '/tasks' && exam.gre ? 'Письменные задачи' : label}
             </NavLink>
           ))}
         </nav>
       </header>
       <main className="main">
+        {section && theory.length > 1 && (
+          <nav className="theory-nav" aria-label="Теория">
+            {theory.map(([to, label]) => (
+              <NavLink key={to} to={p(to)} className={section === to ? 'active' : ''}>{label}</NavLink>
+            ))}
+          </nav>
+        )}
         <Routes>
           <Route index element={<HomePage />} />
           <Route path="topics" element={only('topics', <TopicsPage />)} />

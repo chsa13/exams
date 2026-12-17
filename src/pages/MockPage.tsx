@@ -1,6 +1,6 @@
 import { useNow, clock } from '../ui/clock';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
 import { KIND_LABEL, TASK_TYPE_LABEL, type TicketLayout } from '../content/schema';
 import { taskKey, type Catalog } from '../engine/catalog';
 import { gateFailed, generateMock, scoringOf, theoryPassed, totals, type SavedQuestion, type Scoring, type Section, type TicketQuestion } from '../engine/ticket';
@@ -11,6 +11,8 @@ import { FacetBody } from '../ui/FacetView';
 import { ScaleMark, Star, StatusDot } from '../ui/LevelSwitch';
 import { TaskAnswer, TaskText } from '../ui/TaskAnswer';
 import { VariantSelect } from '../ui/VariantSelect';
+import { GreReview, GreTest } from './GrePage';
+import { gradeGre, questionsOf, startGre, type GreRun } from '../engine/gre';
 import { fmt } from './HomePage';
 import { count } from '../plural';
 
@@ -20,6 +22,7 @@ interface Saved {
   mode: Mode;
   stage: Stage;
   started: number;
+  greDate?: number;
   answerStarted: number;
   minutes?: number;
   scores: Record<string, number>;
@@ -75,16 +78,23 @@ export function MockPage() {
   const path = usePath();
   const store = useStore();
   const st = useProgress();
-  const [stage, setStage] = useState<Stage>(restored?.s.stage ?? 'intro');
+  const [sp, setSp] = useSearchParams();
+  const choice = sp.get('part');
+  const part = choice === 'gre' || choice === 'written' ? choice : 'both';
+  const navigation = useNavigationType();
+  const [stage, setStage] = useState<Stage>(() => {
+    const savedStage = restored?.s.stage ?? 'intro';
+    return navigation === 'PUSH' && savedStage === 'result' ? 'intro' : savedStage;
+  });
   const [qs, setQs] = useState<TicketQuestion[]>(restored?.qs ?? []);
   const [mode, setModeLocal] = useState<Mode>(restored?.s.mode ?? st.mode);
+  const [greDate, setGreDate] = useState(restored?.s.greDate);
   const [started, setStarted] = useState(restored?.s.started ?? 0);
   const [answerStarted, setAnswerStarted] = useState(restored?.s.answerStarted ?? 0);
   const [scores, setScores] = useState<Record<string, number>>(restored?.s.scores ?? {});
   const [confirmAbort, setConfirmAbort] = useState(false);
   const now = useNow(stage === 'prep' || (stage === 'answer' && ANSWER_MIN !== null), stage);
   // `?attempt=<дата>` — разбор прошлого пробного варианта из истории.
-  const [sp] = useSearchParams();
   const attempt = st.mocks.find((m) => String(m.date) === sp.get('attempt') && m.qs?.length);
 
   // Этапы билета сменяются без смены адреса: каждый новый этап открываем сверху.
@@ -115,20 +125,29 @@ export function MockPage() {
       mode,
       stage,
       started,
+      greDate,
       answerStarted,
       minutes,
       scores,
       qs: pack(qs),
     });
-  }, [exam.id, stage, qs, mode, started, answerStarted, minutes, scores]);
+  }, [exam.id, stage, qs, mode, started, greDate, answerStarted, minutes, scores]);
 
-  const start = () => {
+  const startWritten = (previous?: GreRun, time = Date.now()) => {
     setModeLocal(st.mode);
-    setQs(generateMock(cat, st.mode, variant));
+    setGreDate(previous?.finishedAt);
+    setQs(generateMock(cat, st.mode, previous?.variant ?? variant));
     trackEvent('mock-start', { exam: exam.id });
     setScores({});
-    setStarted(Date.now());
+    setStarted(time);
     setStage('prep');
+    if (previous) store.setGreRun();
+  };
+  const start = () => {
+    if (exam.gre && part !== 'written') {
+      store.setGreRun({ ...startGre(exam.gre, 'full', st, Date.now()), combined: part === 'both', variant });
+      window.scrollTo(0, 0);
+    } else startWritten();
   };
 
   const toAnswer = () => {
@@ -138,7 +157,7 @@ export function MockPage() {
 
   const finish = () => {
     const t = totals(qs, scores, rules);
-    store.addMock({ date: Date.now(), mode, ...t, qs: pack(qs), scores });
+    store.addMock({ date: Date.now(), greDate, mode, ...t, qs: pack(qs), scores });
     trackEvent('mock-finish', { exam: exam.id, percent: t.redMax ? Math.round((t.red / t.redMax) * 100) : 0 });
     // Переносим результат в прогресс: ≥90% — знаю, ≥40% — частично, иначе не знаю.
     // Если допуск по теории не сдан, доказательства не засчитываются и не портят прогресс.
@@ -161,6 +180,17 @@ export function MockPage() {
   };
 
   if (attempt) return <AttemptPage key={attempt.date} m={attempt} rules={rules} />;
+
+  const run = st.greRun;
+  const validRun = exam.gre && run && questionsOf(exam.gre, run);
+  if (exam.gre) {
+    const past = st.greHistory?.find(r => String(r.finishedAt) === sp.get('greAttempt'));
+    if (past && questionsOf(exam.gre, past)) return <GreReview run={past} />;
+    if (stage === 'intro' && validRun && run.deadline) {
+      if (!run.finished) return <GreTest run={run} />;
+      if (run.combined) return <GreBreak run={run} start={startWritten} />;
+    }
+  }
 
   if (stage === 'intro' && oral) {
     return (
@@ -196,49 +226,69 @@ export function MockPage() {
 
   if (stage === 'intro' && spec.kind === 'test') {
     const slotPoints = spec.slots.every((s) => s.points !== undefined);
+    const composition = (
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th>№</th>
+            <th>{exam.gre ? 'Группа задач' : 'Что будет'}</th>
+            {slotPoints && <th>Баллы</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {spec.slots.map((s, i) => (
+            <tr key={i}>
+              <td>{i + 1}</td>
+              <td>{s.label}</td>
+              {slotPoints && <td>{fmt(s.points!)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
     return (
       <div className="page page-narrow">
         <h1>{spec.title}</h1>
-        <p>
-          {exam.gre
-            ? 'Тренировочный вариант на 180 минут. Из каждой группы случайно выбирается одна задача. Состав и баллы условные, на экзамене могут быть другие задачи.'
-            : <>Контрольная собирается случайно из банка задач: по одной задаче на каждую позицию. {exam.format}.</>}
-        </p>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>№</th>
-              <th>{exam.gre ? 'Группа задач' : 'Что будет'}</th>
-              {slotPoints && <th>Баллы</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {spec.slots.map((s, i) => (
-              <tr key={i}>
-                <td>{i + 1}</td>
-                <td>{s.label}</td>
-                {slotPoints && <td>{fmt(s.points!)}</td>}
-              </tr>
+        {exam.gre && <>
+          <div className="seg bank-status" role="group" aria-label="Часть экзамена">
+            {[['both', 'Весь экзамен'], ['gre', 'GRE'], ['written', 'Письменная часть']].map(([value, name]) => (
+              <button key={value} className={part === value ? 'on' : ''} aria-pressed={part === value}
+                onClick={() => setSp({ part: value }, { replace: true })}>{name}</button>
             ))}
-          </tbody>
-        </table>
-        <ScoringNote rules={rules} />
-        <ol>
-          <li>
-            <b>Работа — {spec.minutes} минут.</b> {exam.gre ? 'Решай на бумаге. Запиши ход решения и обоснуй каждый переход.' : 'Решай на бумаге, без материалов и калькулятора, с обоснованиями.'}
-          </li>
-          <li>
-            <b>Проверка.</b> Открывай решение по каждой задаче и честно ставь себе баллы: за ответ без объяснения «почему» — не больше половины.
-          </li>
-          <li>Результат сохранится, а задачи получат статус в прогрессе.</li>
-        </ol>
-        {exam.gre && <div className="row">
-          Источник задач
-          <VariantSelect label="Источник задач" value={variant} onChange={setVariant} empty="Все задачи" />
-        </div>}
-        <button className="primary big-btn" onClick={start}>
-          Начать
-        </button>
+          </div>
+          {part !== 'written' && <p><b>GRE — 60 минут.</b> Выбери один ответ в каждом из 15 вопросов. До сдачи ответы можно менять. Таймер идёт и после ухода со страницы. Пропуски попадут в ошибки.</p>}
+          {part === 'both' && <p><b>Перерыв — 60 минут.</b> Можно пропустить. После перерыва автоматически начнётся письменная часть.</p>}
+          {part !== 'gre' && <>
+            <p><b>Письменная часть — {spec.minutes} минут.</b> Реши {count(spec.slots.length, 'задачу', 'задачи', 'задач')} на бумаге, обоснуй каждый переход и оцени решение по разбору.</p>
+            <details className="panel">
+              <summary>Состав письменной части</summary>
+              <p>По одной случайной задаче из каждой группы.</p>
+              {composition}
+            </details>
+            <div className="row">
+              Источник задач
+              <VariantSelect label="Источник задач" value={variant} onChange={setVariant} empty="Все задачи" />
+            </div>
+          </>}
+          <p className="small muted">Количество заданий и баллы выбраны для тренировки. <Link to={path('/how')}>Правила экзамена →</Link></p>
+        </>}
+        {!exam.gre && <>
+          <p>Контрольная собирается случайно из банка задач: по одной задаче на каждую позицию. {exam.format}.</p>
+          {composition}
+          <ScoringNote rules={rules} />
+          <ol>
+            <li><b>Работа — {spec.minutes} минут.</b> Решай на бумаге, без материалов и калькулятора, с обоснованиями.</li>
+            <li><b>Проверка.</b> Открывай решение по каждой задаче и честно ставь себе баллы: за ответ без объяснения «почему» — не больше половины.</li>
+            <li>Результат сохранится, а задачи получат статус в прогрессе.</li>
+          </ol>
+        </>}
+        {validRun && !run.finished && part !== 'written' ? (
+          <p>Осталась незаконченная тренировка GRE. <Link to={path('/gre?mode=practice')}>Завершить или прервать →</Link></p>
+        ) : (
+          <button className="primary big-btn" onClick={start}>
+            {!exam.gre ? 'Начать' : part === 'gre' ? 'Начать GRE' : part === 'written' ? 'Начать письменную часть' : 'Начать весь экзамен'}
+          </button>
+        )}
         <MockHistory />
       </div>
     );
@@ -429,6 +479,7 @@ export function MockPage() {
         <Link to={path('/mock')}>← {spec.title}</Link>
       </p>
       <h1>{exam.gre ? 'Результат письменной части' : 'Результат'}</h1>
+      {greDate != null && <GreScore date={greDate} />}
       <ResultSummary qs={qs} scores={scores} rules={rules} mode={mode} />
       <div className="row">
         <button className="primary" onClick={oral || exam.gre ? () => setStage('intro') : start}>
@@ -504,6 +555,7 @@ function AttemptPage({ m, rules }: { m: MockResult; rules: Scoring }) {
         <Link to={path('/mock')}>← {cat.exam.mock.title}</Link>
       </p>
       <h1>Разбор: {when(m.date)}</h1>
+      {m.greDate != null && <GreScore date={m.greDate} />}
       <ResultSummary qs={qs} scores={scores} rules={rules} mode={m.mode} />
       <MockReview qs={qs} scores={scores} rules={rules} />
     </div>
@@ -592,6 +644,7 @@ function ReviewQuestion({ q, got, locked }: { q: TicketQuestion; got: (i: number
       {open && (
         <>
           <div className="answer">{q.task ? <TaskAnswer task={q.task} /> : <FacetBody unit={q.facet!.unit} kind={q.facet!.kind} />}</div>
+          {q.task && <Link className="small" to={path('/tasks?task=' + q.task.id)}>Открыть в банке задач</Link>}
           {q.facet && (
             <Link className="small" to={path(`/topic/${q.facet.topic.id}?u=${q.facet.unit.id}`)}>
               Открыть в справочнике
@@ -749,48 +802,94 @@ function AnswerQuestion({
   );
 }
 
+function GreScore({ date }: { date: number }) {
+  const cat = useCat();
+  const path = usePath();
+  const run = useProgress().greHistory?.find(r => r.finishedAt === date);
+  const qs = cat.exam.gre && run && questionsOf(cat.exam.gre, run);
+  if (!qs || !run) return null;
+  return <p>GRE — {fmt(gradeGre(qs, run.answers).score)} из 10. <Link to={path('/mock?greAttempt=' + date)}>Разбор GRE →</Link></p>;
+}
+
+function GreBreak({ run, start }: { run: GreRun; start: (run: GreRun, at?: number) => void }) {
+  const store = useStore();
+  const now = useNow(true, 'break');
+  const end = run.finishedAt! + 60 * 60_000;
+  useEffect(() => {
+    if (now >= end && store.get().greRun === run) start(run, end);
+  }, [now, end, run, start, store]);
+  return (
+    <div className="page page-narrow">
+      <h1>Перерыв</h1>
+      <p>GRE сдан. После перерыва начнётся письменная часть. Таймер продолжит идти, если уйти со страницы.</p>
+      <div className="timer" role="timer">До начала письменной части — {clock(end - now)}</div>
+      <div className="row">
+        <button className="primary" onClick={() => start(run)}>Пропустить перерыв</button>
+        <button onClick={() => store.setGreRun()}>Закончить после GRE</button>
+      </div>
+    </div>
+  );
+}
+
 function MockHistory() {
   const { exam } = useCat();
   const st = useProgress();
   const path = usePath();
-  if (!st.mocks.length) return null;
+  const timed = exam.gre && st.greHistory?.filter(r => questionsOf(exam.gre!, r));
+  if (!st.mocks.length && !timed?.length) return null;
   // Столбцы уровня — только если в истории есть попытки на продвинутом: иначе там одни прочерки.
   const levels = !!exam.levels && st.mocks.some((m) => m.mode === 'all');
   // Разбор есть у попыток, сохранённых вместе с вопросами; у старых и пришедших по ссылке — только баллы.
   const anyReview = st.mocks.some((m) => m.qs?.length);
   return (
     <section id="mock-history" className="mock-history">
-      <h3>История</h3>
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th>Дата</th>
-            {levels && <th>Уровень</th>}
-            <th>{levels ? <Star scale="red" /> : 'Баллы'}</th>
-            {levels && (
-              <th>
-                <Star scale="black" />
-              </th>
-            )}
-            {anyReview && <th />}
-          </tr>
-        </thead>
-        <tbody>
-          {[...st.mocks].reverse().map((m) => (
-            <tr key={m.date}>
-              <td>{when(m.date)}</td>
-              {levels && <td>{m.mode === 'basic' ? 'основной' : 'продвинутый'}</td>}
-              <td>
-                {fmt(m.red)}/{fmt(m.redMax)}
-              </td>
-              {levels && <td>{m.mode === 'all' ? `${fmt(m.black)}/${fmt(m.blackMax)}` : '—'}</td>}
-              {anyReview && (
-                <td className="tbl-end">{m.qs?.length ? <Link to={path(`/mock?attempt=${m.date}`)}>Разбор →</Link> : null}</td>
-              )}
+      <h3>История попыток</h3>
+      {!!timed?.length && <>
+        <h4>GRE</h4>
+        <table className="tbl">
+          <thead><tr><th>Дата</th><th>Баллы</th><th /></tr></thead>
+          <tbody>{[...timed].reverse().map(r => (
+            <tr key={r.finishedAt}>
+              <td>{when(r.finishedAt!)}</td>
+              <td>{fmt(gradeGre(questionsOf(exam.gre!, r)!, r.answers).score)}/10</td>
+              <td className="tbl-end"><Link to={path('/mock?greAttempt=' + r.finishedAt)}>Разбор →</Link></td>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          ))}</tbody>
+        </table>
+      </>}
+      {st.mocks.length > 0 && <>
+        {exam.gre && <h4>Письменная часть</h4>}
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>Дата</th>
+              {levels && <th>Уровень</th>}
+              <th>{levels ? <Star scale="red" /> : 'Баллы'}</th>
+              {levels && (
+                <th>
+                  <Star scale="black" />
+                </th>
+              )}
+              {anyReview && <th />}
+            </tr>
+          </thead>
+          <tbody>
+            {[...st.mocks].reverse().map((m) => (
+              <tr key={m.date}>
+                <td>{when(m.date)}</td>
+                {levels && <td>{m.mode === 'basic' ? 'основной' : 'продвинутый'}</td>}
+                <td>
+                  {fmt(m.red)}/{fmt(m.redMax)}
+                </td>
+                {levels && <td>{m.mode === 'all' ? `${fmt(m.black)}/${fmt(m.blackMax)}` : '—'}</td>}
+                {anyReview && (
+                  <td className="tbl-end">{m.qs?.length ? <Link to={path(`/mock?attempt=${m.date}`)}>Разбор →</Link> : null}</td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>}
     </section>
   );
 }

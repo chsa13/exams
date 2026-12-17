@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { TASK_TYPE_LABEL, type Task, type TaskType } from '../content/schema';
 import { orderByPriority, taskKey } from '../engine/catalog';
 import { searchEntries, searchTerms } from '../engine/search';
@@ -13,27 +13,17 @@ import { useVariants, VariantSelect } from '../ui/VariantSelect';
 import { Md } from '../ui/Md';
 import { fmt } from './HomePage';
 import { count } from '../plural';
-import { TopicPicker, topicsLabel } from '../ui/TopicPicker';
+import { topicsLabel } from '../ui/TopicPicker';
 import { MultiSeg } from '../ui/MultiSeg';
 import { SideFilters } from '../ui/Menu';
-import { SearchBox } from '../ui/SearchBox';
-
-type TaskOrder = 'priority' | 'topics';
-const ORDER_LABEL: Record<TaskOrder, string> = { priority: 'Сначала слабые', topics: 'По темам' };
-const ORDER_KEY = 'exams:tasks-order';
-function loadOrder(): TaskOrder {
-  try {
-    return localStorage.getItem(ORDER_KEY) === 'topics' ? 'topics' : 'priority';
-  } catch {
-    return 'priority';
-  }
-}
+import { BankFilters, BankSearch, useBankFilters } from '../ui/BankFilters';
 
 export function TasksPage() {
   const cat = useCat();
   const store = useStore();
   const st = useProgress();
-  const [sp, setSp] = useSearchParams();
+  const filters = useBankFilters('task');
+  const { sp, set, visibleTopics, topics, topic, skill, order, status, matchesStatus } = filters;
   const [query, setQuery] = useState('');
   const terms = useMemo(() => searchTerms(query), [query]);
   const matches = useMemo(() => {
@@ -53,46 +43,11 @@ export function TasksPage() {
   const pickedTypes = allTypes.filter((x) => typeParam.includes(x));
   const types = pickedTypes.length ? pickedTypes : allTypes;
   const type = pickedTypes.join(',');
-  // Темы через запятую, в порядке справочника; пусто — все темы. Старые ссылки `topic=<id>` открывают одну тему.
-  const visibleTopics = cat.visibleTopics(st.mode);
-  const topicParam = sp.get('topic')?.split(',') ?? [];
-  const topics = visibleTopics.filter((t) => topicParam.includes(t.id)).map((t) => t.id);
-  const topic = topics.join(',');
   const variants = useVariants();
   const bySource = !!cat.exam.gre;
   const variant = variants[Number(sp.get('variant')) - 1] ?? '';
-  const skill = sp.get('skill') ?? '';
-  // Порядок банка: «Сначала слабые» — очередь по приоритету, перемешивается при каждом открытии;
-  // «По темам» — как в справочнике, номера задач не меняются. Выбор запоминается в браузере.
-  const [order, setOrderState] = useState<TaskOrder>(loadOrder);
-  const setOrder = (o: TaskOrder) => {
-    setOrderState(o);
-    try {
-      localStorage.setItem(ORDER_KEY, o);
-    } catch {
-      /* не критично */
-    }
-  };
-  // `?task=<id>` — переход к задаче (из подсказки на карте готовности): прокручиваем к ней и подсвечиваем.
-  const focus = sp.get('task');
-  useEffect(() => {
-    if (!focus) return;
-    const el = document.getElementById(`t-${focus}`);
-    if (!el) return;
-    el.scrollIntoView({ block: 'start' });
-    el.classList.add('flash');
-    const t = setTimeout(() => el.classList.remove('flash'), 1600);
-    return () => clearTimeout(t);
-  }, [focus]);
-  const set = (k: string, v: string) => {
-    const n = new URLSearchParams(sp);
-    if (v) n.set(k, v);
-    else n.delete(k);
-    setSp(n, { replace: true });
-  };
-
   /** Задачи под навык, без фильтра по типу и теме. */
-  const bySkill = (mode: typeof st.mode) => cat.visibleTasks(mode).filter((t) => (!skill || t.skill === skill) && (!variant || t.variant === variant));
+  const bySkill = (mode: typeof st.mode) => cat.visibleTasks(mode).filter((t) => matchesStatus(taskKey(t)) && (!skill || t.skill === skill) && (!variant || t.variant === variant));
   /** Задачи под тип и навык, без фильтра по теме. */
   const byTypeSkill = (mode: typeof st.mode) => bySkill(mode).filter((t) => types.includes(t.type));
   const list = useMemo(() => {
@@ -106,7 +61,7 @@ export function TasksPage() {
     return orderByPriority(pool, taskKey, s);
     // порядок фиксируем на фильтр, чтобы список не прыгал после оценки
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [type, topic, skill, variant, order, st.mode, cat]);
+  }, [type, topic, skill, variant, order, status, st.mode, cat]);
   const results = list.map((task, i) => ({ task, n: i + 1 })).filter(({ task }) => matchesSearch(task));
   const resultCount = count(results.length, 'задача', 'задачи', 'задач');
   const topicCount = (id: string) => byTypeSkill(st.mode).filter((t) => t.topic === id && matchesSearch(t)).length;
@@ -122,62 +77,34 @@ export function TasksPage() {
 
   return (
     <div className="page page-side side-right">
-      <h1>Задачи</h1>
+      <h1>{bySource ? 'Письменные задачи' : 'Задачи'}</h1>
       <SideFilters summary={summary}>
-      <div className="filters">
-        {allTypes.length > 1 && <span className="side-label">Тип</span>}
-        {allTypes.length > 1 && (
-          <MultiSeg items={allTypes} value={types} onChange={(next) => set('type', next.length === allTypes.length ? '' : next.join(','))} label="Тип">
-            {(x) => (
-              <>
-                {TASK_TYPE_LABEL[x]} <span className="seg-count">{typeCount(x)}</span>
-              </>
-            )}
-          </MultiSeg>
-        )}
-        {variants.length > 0 && (
-          <>
-            <span className="side-label">{bySource ? 'Источник' : 'Билет'}</span>
-            <VariantSelect value={variant} label={bySource ? 'Источник' : 'Билет'} empty={bySource ? 'Все задачи' : 'Все билеты'}
-              onChange={(v) => set('variant', v ? String(variants.indexOf(v) + 1) : '')} />
-          </>
-        )}
-        <span className="side-label">Темы</span>
-        <TopicPicker topics={visibleTopics} value={topics} onChange={(list) => set('topic', list.join(','))} counts={topicCount} />
-        {cat.exam.skills && <span className="side-label">Навык</span>}
-        {cat.exam.skills && (
-          <select value={skill} onChange={(e) => set('skill', e.target.value)}>
-            <option value="">Все навыки</option>
-            {cat.exam.skills.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
-          </select>
-        )}
-        {(!variant || bySource) && (
-          <>
-            <span className="side-label">Порядок</span>
-            <div className="seg seg-order" role="radiogroup" aria-label="Порядок">
-              {(Object.keys(ORDER_LABEL) as TaskOrder[]).map((o) => (
-                <button key={o} role="radio" aria-checked={order === o} className={order === o ? 'on' : ''} onClick={() => setOrder(o)}>
-                  {o === 'topics' && cat.tasks[0]?.number != null ? 'По номерам' : ORDER_LABEL[o]}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-        <span className="muted small side-count">{resultCount}</span>
-      </div>
+        <div className="filters">
+          {allTypes.length > 1 && <span className="side-label">Тип</span>}
+          {allTypes.length > 1 && (
+            <MultiSeg items={allTypes} value={types} onChange={(next) => set('type', next.length === allTypes.length ? '' : next.join(','))} label="Тип">
+              {(x) => (
+                <>
+                  {TASK_TYPE_LABEL[x]} <span className="seg-count">{typeCount(x)}</span>
+                </>
+              )}
+            </MultiSeg>
+          )}
+          {variants.length > 0 && (
+            <>
+              <span className="side-label">{bySource ? 'Источник' : 'Билет'}</span>
+              <VariantSelect counts={bySource ? v => cat.tasks.filter(t => t.variant === v).length : undefined}
+                value={variant} label={bySource ? 'Источник' : 'Билет'} empty={bySource ? 'Все задачи' : 'Все билеты'}
+                onChange={(v) => set('variant', v ? String(variants.indexOf(v) + 1) : '')} />
+            </>
+          )}
+          <BankFilters filters={filters} topicCount={topicCount} numbered={cat.tasks[0]?.number != null} showOrder={!variant || bySource} />
+          <span className="muted small side-count">{resultCount}</span>
+        </div>
       </SideFilters>
       <div className="side-main">
         <p className="muted side-lead">{cat.exam.tasksNote}</p>
-        <SearchBox label="Поиск по задачам" placeholder="Поиск по условиям и темам…" value={query} onChange={setQuery} />
-        {matches && (
-          <p role="status" className="muted small">
-            {results.length ? `Найдено: ${resultCount}` : 'По этому запросу с выбранными фильтрами ничего не найдено'}
-          </p>
-        )}
+        <BankSearch filters={filters} query={query} onChange={setQuery} results={results.length > 0 && resultCount} />
         {results.map(({ task, n }) => (
           <TaskCard key={task.id} task={task} n={n} />
         ))}
@@ -204,7 +131,7 @@ export function TaskCard({ task, n, showGrade = true }: { task: Task; n?: number
         <ScaleMark scales={task.scales} star={task.star} />
         <span className="tag">{task.variant && !cat.exam.gre ? task.variant : TASK_TYPE_LABEL[task.type]}</span>
         <span className="task-topic">
-          {task.number != null ? <Link to={path('/topic/' + task.topic)}>{cat.topicById.get(task.topic)?.title}</Link> : cat.topicById.get(task.topic)?.title}
+          {cat.exam.features.includes('topics') ? <Link to={path('/topic/' + task.topic)}>{cat.topicById.get(task.topic)?.title}</Link> : cat.topicById.get(task.topic)?.title}
         </span>
         <span className="task-points">{fmt(task.points)} б.</span>
         <StatusDot status={st.items[key]?.status ?? 'new'} />
@@ -228,6 +155,9 @@ export function TaskCard({ task, n, showGrade = true }: { task: Task; n?: number
         <div className="answer">
           <div className="label">Решение</div>
           <TaskAnswer task={task} />
+          {cat.gre.filter(e => e.task === task).map(({ question, number }) => (
+            <Link key={question.id} to={path('/gre?question=' + question.id)}>Вопрос GRE № {number} → </Link>
+          ))}
         </div>
       )}
       <div className="row">

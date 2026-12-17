@@ -17,6 +17,7 @@ export interface ItemProgress {
 
 export interface MockResult {
   date: number;
+  greDate?: number;
   mode: Mode;
   red: number;
   redMax: number;
@@ -34,6 +35,7 @@ export interface State {
   items: Record<string, ItemProgress>;
   mocks: MockResult[];
   greRun?: GreRun;
+  greHistory?: GreRun[];
   lastGreScore?: number;
 }
 
@@ -55,9 +57,18 @@ const isPlainObject = (v: unknown): v is object => !!v && typeof v === 'object' 
 
 /** Приводит сохранённые данные к рабочему виду: испорченное поле не должно ломать страницы экзамена. */
 function normalize(parsed: State): State {
+  const greHistory = Array.isArray(parsed.greHistory)
+    ? parsed.greHistory.filter(r => r?.finished && Number.isFinite(r.finishedAt)) : [];
+  // До появления истории хранилась лишь последняя попытка. Время её сдачи осталось в отметках.
+  const run = parsed.greRun;
+  if (run?.deadline && run.finished && !run.finishedAt && !greHistory.length && Array.isArray(run.ids)) {
+    const last = Math.max(...run.ids.map(id => parsed.items?.['gre:' + id]?.last ?? 0));
+    if (last > 0) greHistory.push({ ...run, finishedAt: Math.min(last, run.deadline) });
+  }
   return {
     ...empty(),
     ...parsed,
+    ...(parsed.greHistory !== undefined || greHistory.length ? { greHistory } : {}),
     mode: parsed.mode === 'all' ? 'all' : 'basic',
     items: isPlainObject(parsed.items) ? parsed.items : {},
     mocks: Array.isArray(parsed.mocks) ? parsed.mocks.filter(isPlainObject) : [],
@@ -161,7 +172,10 @@ export class ProgressStore {
       };
     }
     const lastGreScore = run.deadline ? gradeGre(questions, run.answers).score : this.state.lastGreScore;
-    this.set({ ...this.state, items, greRun: { ...run, finished: true }, lastGreScore });
+    const completed = { ...run, finished: true, finishedAt: Math.min(Date.now(), run.deadline ?? Infinity) };
+    const greHistory = run.deadline ? [...(this.state.greHistory ?? []), completed] : this.state.greHistory;
+    this.set({ ...this.state, items, greRun: completed, lastGreScore, greHistory });
+    return completed;
   }
 
   addMock(r: MockResult) {
@@ -192,7 +206,13 @@ export class ProgressStore {
     const id = (m: MockResult) => [Math.floor(m.date / 86_400_000), m.mode, m.red, m.redMax, m.black, m.blackMax].join();
     const own = new Set(this.state.mocks.map(id));
     const mocks = [...this.state.mocks, ...other.mocks.filter((m) => !own.has(id(m)))].sort((a, b) => a.date - b.date);
-    this.set({ ...this.state, items, mocks });
+    const merged = { ...this.state, items, mocks };
+    if (other.greHistory?.length) {
+      const byDate = new Map([...other.greHistory, ...(this.state.greHistory ?? [])].map(r => [r.finishedAt, r]));
+      merged.greHistory = [...byDate.values()].sort((a, b) => a.finishedAt! - b.finishedAt!);
+      if (merged.greHistory.at(-1) !== this.state.greHistory?.at(-1)) merged.lastGreScore = other.lastGreScore;
+    }
+    this.set(merged);
   }
 
   reset() {

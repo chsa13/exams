@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { exams } from './content';
+import { greKey } from './src/engine/gre';
 import { Catalog, taskKey } from './src/engine/catalog';
 
 // Сайт живёт на GitHub Pages по адресу chsa13.github.io/exams/.
@@ -24,6 +25,7 @@ function examDirectory(): Plugin {
         const catalog = new Catalog(exam);
         const keysFor = (mode: 'basic' | 'all') => ({
           theory: catalog.visibleFacets(mode).map((facet) => facet.key),
+          gre: (exam.gre ?? []).map(greKey),
           tasks: catalog.visibleTasks(mode).map(taskKey),
         });
         return {

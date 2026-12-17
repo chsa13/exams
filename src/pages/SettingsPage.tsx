@@ -13,7 +13,7 @@ const hasProgress = (s: State) => Object.keys(s.items).length > 0 || s.mocks.len
 
 const markCount = (s: State) => count(Object.keys(s.items).length, 'отметка', 'отметки', 'отметок');
 const mockCount = (s: State) => count(s.mocks.length, 'пробный вариант', 'пробных варианта', 'пробных вариантов');
-const marks = (s: State) => `${markCount(s)} и ${mockCount(s)}`;
+const marks = (s: State) => `${markCount(s)} и ${mockCount(s)}` + (s.greHistory?.length ? `, попыток GRE — ${s.greHistory.length}` : '');
 
 /** Где показать ответ на действие: рядом с кнопкой, которую нажали. */
 type Place = 'top' | 'link' | 'file' | 'reset';
@@ -200,7 +200,7 @@ export function SettingsPage() {
         </p>
         <SetRow
           label="Ссылка"
-          hint="Открой на другом устройстве — там будет такой же прогресс. На сервер она не попадает."
+          hint={exam.gre ? 'Ссылка переносит отметки и баллы письменных работ. Для переноса разборов и истории GRE скачай файл.' : 'Открой на другом устройстве — там будет такой же прогресс. На сервер она не попадает.'}
           below={
             <>
               {link && <input className="search" readOnly value={link} aria-label="Ссылка на прогресс" onFocus={(e) => e.target.select()} />}

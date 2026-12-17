@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import type { Kind } from '../content/schema';
 import { readiness, score, taskKey, type Readiness } from '../engine/catalog';
-import { greKey } from '../engine/gre';
+import { greKey, questionsOf } from '../engine/gre';
 import { useCat, usePath } from '../exam';
-import { useProgress, type Status } from '../store/progress';
+import { storageKey, useProgress, type Status } from '../store/progress';
 import { Star, StatusDot } from '../ui/LevelSwitch';
 import { ProgressBar } from '../ui/ProgressBar';
 import { Md } from '../ui/Md';
@@ -43,7 +43,7 @@ export function HomePage() {
       ring={<ReadyRing title="Теория" r={all} />}
       title="Теория"
       sub={`${all.known} из ${count(all.total, 'вопроса', 'вопросов', 'вопросов')} на «знаю»`}
-      action={tasksOnly ? 'Теория карточками' : 'Учить карточки'}
+      action="Учить карточки"
       to={p('/cards')}
       primary={!tasksOnly}
     />
@@ -52,16 +52,24 @@ export function HomePage() {
     <Tile
       key="tasks"
       ring={<ReadyRing title="Задачи" r={ts} />}
-      title="Задачи"
+      title={gre ? 'Письменные задачи' : 'Задачи'}
       sub={`${ts.known} из ${count(ts.total, 'задачи', 'задач', 'задач')} на «знаю»`}
-      action="Решать задачи"
+      action="Открыть банк задач"
       to={p('/tasks')}
       primary={tasksOnly}
     />
   );
-  // В контрольной из задач главное — задачи, поэтому они идут первыми.
-  const tiles = !hasTasks ? [theoryTile] : tasksOnly ? [tasksTile, theoryTile] : [theoryTile, tasksTile];
-  const mockDescription = gre ? '5 задач на 180 минут' : exam.mock.kind === 'ticket' ? `${exam.mock.prepMin} минут, как на коллоквиуме` : exam.mock.kind === 'oral' ? 'Выбор билета и таймера' : `${exam.mock.minutes} минут, как на контрольной`;
+  const rows = cat.visibleTopics(st.mode).map(t => {
+    const groups = kinds.map(([kind, label]): ReadyGroup => ({
+      label,
+      keys: fs.filter(f => f.topic === t && f.kind === kind).map(f => f.key),
+      to: p(kind === 'proof' ? '/proofs?topic=' + t.id : '/cards?topic=' + t.id + '&kind=' + kind),
+    }));
+    if (gre) groups.push({ label: 'GRE', keys: cat.gre.filter(e => e.task.topic === t.id).map(e => greKey(e.question)), to: p('/gre?topic=' + t.id) });
+    if (hasTasks) groups.push({ label: 'Задачи', keys: cat.visibleTasks(st.mode).filter(x => x.topic === t.id).map(taskKey), to: p('/tasks?topic=' + t.id) });
+    return { t, groups };
+  });
+  const mockDescription = gre ? 'GRE, письменная часть или обе' : exam.mock.kind === 'ticket' ? `${exam.mock.prepMin} минут, как на коллоквиуме` : exam.mock.kind === 'oral' ? 'Выбор билета и таймера' : `${exam.mock.minutes} минут, как на контрольной`;
 
   return (
     <div className="page home">
@@ -76,15 +84,17 @@ export function HomePage() {
         </p>
       </section>
 
+      <ContinueStudy />
       <section className="tiles" aria-label="Твой прогресс и что делать дальше">
+        {theoryTile}
         {gre && <Tile
           ring={<ReadyRing title="GRE" r={gre} />}
           title="GRE"
           sub={gre.known + ' из ' + gre.total + ' верно'}
-          action={st.greRun ? st.greRun.finished ? 'Разобрать ответы' : 'Продолжить тест' : 'Пройти тест'}
+          action="Открыть банк GRE"
           to={p('/gre')}
         />}
-        {tiles}
+        {hasTasks && tasksTile}
         <Tile
           ring={
             <Ring parts={lastMock ? [['ring-accent', lastMock.red / lastMock.redMax]] : []} label={lastMock ? `${fmt(lastMock.red)} из ${fmt(lastMock.redMax)}` : 'нет результата'}>
@@ -93,7 +103,10 @@ export function HomePage() {
           }
           title={exam.mock.title}
           sub={
-            lastMock ? (
+            gre && (lastMock || st.lastGreScore != null) ? (
+              [st.lastGreScore != null && 'GRE — ' + fmt(st.lastGreScore) + '/10',
+                lastMock && 'Письменно — ' + fmt(lastMock.red) + '/' + fmt(lastMock.redMax)].filter(Boolean).join(', ')
+            ) : lastMock ? (
               <>
                 из {fmt(lastMock.redMax)} в последний раз
                 {exam.levels && (
@@ -113,7 +126,7 @@ export function HomePage() {
               label={`Баллы за ${count(trend.length, 'последнюю попытку', 'последние попытки', 'последних попыток')}: ${trend.map((m) => fmt(m.red)).join('; ')}`}
             />
           }
-          action={lastMock ? 'Решить ещё раз' : 'Начать'}
+          action={gre ? 'Выбрать часть' : lastMock ? 'Решить ещё раз' : 'Начать'}
           to={p('/mock')}
         />
       </section>
@@ -121,53 +134,57 @@ export function HomePage() {
       <section className="home-map">
         <h2>Карта готовности</h2>
         <ReadyTips>
-          <div
-            className="grid-table"
-            style={{
-              ['--cols' as string]: kinds.length + (exam.features.includes('tasks') ? 1 : 0),
-            }}
-          >
+          <div className="grid-table" style={{ ['--cols' as string]: rows[0]?.groups.length }}>
             <div className="gt-row gt-head">
               <div>Тема</div>
-              {kinds.map(([, l]) => (
-                <div key={l}>{l}</div>
-              ))}
-              {exam.features.includes('tasks') && <div>Задачи</div>}
+              {rows[0]?.groups.map(g => <div key={g.label}>{g.label}</div>)}
             </div>
-            {cat.visibleTopics(st.mode).map((t) => {
-              const topicTasks = cat.visibleTasks(st.mode).filter((x) => x.topic === t.id);
-              return (
-                <div key={t.id} className="gt-row">
-                  <Link to={p(`/topic/${t.id}`)} className="gt-topic">
-                    {t.title}
-                  </Link>
-                  {kinds.map(([k]) => (
-                    <Cell
-                      key={k}
-                      id={`${t.id}:${k}`}
-                      keys={fs.filter((f) => f.topic.id === t.id && f.kind === k).map((f) => f.key)}
-                      to={k === 'proof' ? p(`/proofs?topic=${t.id}`) : p(`/cards?topic=${t.id}&kind=${k}`)}
-                    />
-                  ))}
-                  {exam.features.includes('tasks') && <Cell id={`${t.id}:tasks`} keys={topicTasks.map(taskKey)} to={p(`/tasks?topic=${t.id}`)} />}
-                </div>
-              );
-            })}
+            {rows.map(({ t, groups }) => (
+              <div key={t.id} className="gt-row">
+                <Link to={p('/topic/' + t.id)} className="gt-topic">{t.title}</Link>
+                {groups.map(g => <Cell key={g.label} id={t.id + ':' + g.label} keys={g.keys} to={g.to} />)}
+              </div>
+            ))}
           </div>
         </ReadyTips>
-        {/* На телефоне таблица не помещается: там каждая тема — название, процент и одна шкала; нажатие раскрывает, что не выучено. */}
         <div className="ready-list">
-          {cat.visibleTopics(st.mode).map((t) => {
-            const groups: ReadyGroup[] = kinds
-              .map(([k, l]): ReadyGroup => ({ label: l, keys: fs.filter((f) => f.topic.id === t.id && f.kind === k).map((f) => f.key), to: k === 'proof' ? p(`/proofs?topic=${t.id}`) : p(`/cards?topic=${t.id}&kind=${k}`) }))
-              .concat(exam.features.includes('tasks') ? [{ label: 'Задачи', keys: cat.visibleTasks(st.mode).filter((x) => x.topic === t.id).map(taskKey), to: p(`/tasks?topic=${t.id}`) }] : [])
-              .filter((g) => g.keys.length);
-            return <ReadyRow key={t.id} title={t.title} to={p(`/topic/${t.id}`)} groups={groups} />;
-          })}
+          {rows.map(({ t, groups }) => (
+            <ReadyRow key={t.id} title={t.title} to={p('/topic/' + t.id)} groups={groups.filter(g => g.keys.length)} />
+          ))}
         </div>
       </section>
     </div>
   );
+}
+
+function ContinueStudy() {
+  const cat = useCat();
+  const p = usePath();
+  const st = useProgress();
+  const run = st.greRun;
+  const resume = (to: string, label: string) => (
+    <div className="row continue-study"><b>Продолжить подготовку</b><Link to={p(to)}>{label} →</Link></div>
+  );
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey(cat.exam.id, 'mock')) ?? 'null');
+    if (saved?.stage === 'prep' || saved?.stage === 'answer') return resume('/mock', cat.exam.mock.title);
+  } catch {
+    // Если хранилище недоступно, используем текущий прогресс.
+  }
+  if (cat.exam.gre && run && (!run.finished || run.combined) && questionsOf(cat.exam.gre, run)) {
+    return run.deadline ? resume('/mock', run.finished ? 'Перерыв перед письменной частью' : cat.exam.mock.title) :
+      resume('/gre?mode=practice', 'GRE, вопрос ' + (run.position + 1) + ' из ' + run.ids.length);
+  }
+  const last = Object.keys(st.items).sort((a, b) => st.items[b].last - st.items[a].last)[0];
+  if (!last) return null;
+  const gre = cat.gre.find(e => greKey(e.question) === last);
+  const task = cat.visibleTasks(st.mode).find(t => taskKey(t) === last);
+  const facet = cat.visibleFacets(st.mode).find(f => f.key === last);
+  const topic = facet?.topic ?? cat.topicById.get((gre?.task ?? task)?.topic ?? '');
+  if (!topic) return null;
+  const section = gre ? '/gre' : task ? '/tasks' : facet?.kind === 'proof' ? '/proofs' : '/cards';
+  const label = gre ? 'GRE' : task ? 'Задачи' : facet?.kind === 'proof' ? 'Доказательства' : 'Карточки';
+  return resume(section + '?topic=' + topic.id, label + ' — ' + topic.title);
 }
 
 /** Кольцо готовности: длина дуги равна проценту, «частично» идёт за половину, как и в самом проценте. */
@@ -337,6 +354,13 @@ function useTipItem() {
   const cat = useCat();
   const p = usePath();
   return (k: string, fallback: string): { title: ReactNode; href: string } => {
+    if (k.startsWith('gre:')) {
+      const entry = cat.gre.find(e => greKey(e.question) === k);
+      if (entry) return {
+        title: <Md text={entry.question.prompt.split('\n')[0]} inline />,
+        href: p('/gre?topic=' + entry.task.topic + '&question=' + entry.question.id),
+      };
+    }
     if (k.startsWith('task:')) {
       const task = cat.tasks.find((t) => taskKey(t) === k);
       if (task) return { title: <Md text={task.prompt.split('\n')[0]} inline />, href: p(`/tasks?topic=${task.topic}&task=${task.id}`) };
@@ -478,7 +502,7 @@ function ReadyRow({ title, to, groups }: { title: string; to: string; groups: Re
             return (
               <section key={g.label}>
                 <div className="ready-group">
-                  <span>{g.label}</span>
+                  <Link to={g.to}>{g.label}</Link>
                   <span className="ready-num">
                     {gr.known}/{gr.total}
                   </span>

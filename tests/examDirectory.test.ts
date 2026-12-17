@@ -13,6 +13,7 @@ it('lists every exam and keeps hub progress consistent with the loaded materials
     for (const mode of ['basic', 'all'] as const) {
       expect(summary.progressKeys[mode]).toEqual({
         theory: catalog.visibleFacets(mode).map((facet) => facet.key),
+        gre: (exam.gre ?? []).map(q => 'gre:' + q.id),
         tasks: catalog.visibleTasks(mode).map(taskKey),
       });
     }

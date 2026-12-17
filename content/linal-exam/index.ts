@@ -26,7 +26,7 @@ export const linalExam: Exam = {
   star: 'red',
   features: ['topics', 'cards', 'proofs', 'gre', 'tasks', 'mock'],
   mock: {
-    kind: 'test', title: 'Письменная часть', minutes: 180,
+    kind: 'test', title: 'Пробный экзамен', minutes: 180,
     slots: skills.map(({ id, title }) => ({ label: title, skills: [id], points: 2 })),
   },
   tasksNote: '№ 1–33 взяты из «Экзамен.pdf», № 34–68 — авторские. В фильтрах можно выбрать источник. В тренировочном варианте даём по 2 балла за задачу. Сначала реши сам, потом открывай подсказки по одной, и только потом решение.',

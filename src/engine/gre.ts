@@ -11,12 +11,15 @@ export interface GreRun {
   position: number;
   deadline?: number;
   finished: boolean;
+  finishedAt?: number;
+  combined?: boolean;
+  variant?: string;
 }
 
 export function startGre(bank: GreQuestion[], mode: 'quick' | 'full' | 'errors', st: State, now: number): GreRun {
   let pool: GreQuestion[];
   if (mode === 'errors') {
-    pool = shuffle(bank.filter(q => st.items[greKey(q)]?.status === 'weak'));
+    pool = shuffle(bank.filter(q => ['weak', 'shaky'].includes(st.items[greKey(q)]?.status)));
   } else if (mode === 'full') {
     // При равном числе попыток сохраняем случайный порядок.
     const seen = (q: GreQuestion) => st.items[greKey(q)]?.seen ?? 0;
@@ -38,4 +41,11 @@ export function startGre(bank: GreQuestion[], mode: 'quick' | 'full' | 'errors',
 export function gradeGre(questions: GreQuestion[], answers: GreRun['answers']) {
   const correct = questions.filter(q => answers[q.id] === q.correct).length;
   return { correct, score: 10 * correct / questions.length };
+}
+
+export function questionsOf(bank: GreQuestion[], run: GreRun) {
+  if (!Array.isArray(run.ids) || !run.ids[run.position] || !run.answers) return;
+  const byId = new Map(bank.map(q => [q.id, q]));
+  const questions = run.ids.map(id => byId.get(id));
+  if (questions.every((q): q is GreQuestion => !!q)) return questions;
 }

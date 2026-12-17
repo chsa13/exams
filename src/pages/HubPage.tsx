@@ -95,8 +95,11 @@ function PastRow({ exam }: { exam: ExamSummary }) {
 function ExamCard({ exam }: { exam: ExamSummary }) {
   const st = useProgressOf(exam.id);
   const keys = exam.progressKeys[st.mode];
-  const theory = readiness(keys.theory, st);
-  const tasks = readiness(keys.tasks, st);
+  const groups = [
+    { label: 'Теория', keys: keys.theory },
+    { label: 'GRE', keys: keys.gre },
+    { label: 'Задачи', keys: keys.tasks },
+  ];
   return (
     <Link to={`/${exam.id}`} className="exam-card">
       <ExamIcon exam={exam} />
@@ -117,22 +120,18 @@ function ExamCard({ exam }: { exam: ExamSummary }) {
           <dd>{exam.scope}</dd>
         </dl>
         <div className="exam-bars">
-          <div>
-            <div className="bar-head label">
-              <span>Теория</span>
-              <span>{Math.round(score(theory) * 100)}%</span>
-            </div>
-            <ProgressBar r={theory} legend={false} />
-          </div>
-          {exam.features.includes('tasks') && (
-            <div>
-              <div className="bar-head label">
-                <span>Задачи</span>
-                <span>{Math.round(score(tasks) * 100)}%</span>
+          {groups.filter(g => g.keys.length).map(g => {
+            const r = readiness(g.keys, st);
+            return (
+              <div key={g.label}>
+                <div className="bar-head label">
+                  <span>{g.label}</span>
+                  <span>{Math.round(score(r) * 100)}%</span>
+                </div>
+                <ProgressBar r={r} legend={false} />
               </div>
-              <ProgressBar r={tasks} legend={false} />
-            </div>
-          )}
+            );
+          })}
         </div>
       </div>
     </Link>

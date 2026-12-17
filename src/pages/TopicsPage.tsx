@@ -120,6 +120,13 @@ function TopicContent({ id }: { id: string | undefined }) {
   const hidden = topic.units.length - visibleUnits(topic, st.mode).length;
 
   const keys = topicKeys(cat, topic, st);
+  const tasks = cat.visibleTasks(st.mode).filter(t => t.topic === topic.id).length;
+  const gre = cat.gre.filter(e => e.task.topic === topic.id).length;
+  const proofs = keys.filter(k => cat.facetByKey.get(k)?.kind === 'proof').length;
+  const cards = keys.filter(k => {
+    const f = cat.facetByKey.get(k)!;
+    return f.kind !== 'statement' || !keys.includes(f.unit.id + ':proof');
+  }).length;
   return (
     <div className="page ref">
       {/* На компьютере слева — все темы справочника с готовностью, текущая выделена; на узком экране список прячется. */}
@@ -144,7 +151,10 @@ function TopicContent({ id }: { id: string | undefined }) {
             {cat.exam.sourceLabel ?? 'Лонгрид'} {topic.longread}
           </span>
           <span className="muted">{count(keys.length, 'вопрос', 'вопроса', 'вопросов')}</span>
-          <Link to={p(`/cards?topic=${topic.id}`)}>Учить карточками →</Link>
+          <Link to={p(`/cards?topic=${topic.id}`)}>Карточки ({cards})</Link>
+          {proofs > 0 && <Link to={p('/proofs?topic=' + topic.id)}>Доказательства ({proofs})</Link>}
+          {gre > 0 && <Link to={p('/gre?topic=' + topic.id)}>GRE ({gre})</Link>}
+          {tasks > 0 && <Link to={p('/tasks?topic=' + topic.id)}>Задачи ({tasks})</Link>}
         </div>
         <div className="ref-progress">
           <ProgressBar r={readiness(keys, st)} />
